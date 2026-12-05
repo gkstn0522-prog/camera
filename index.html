@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e0f12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AI카메라">
+<title>AI 모드 카메라</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{--vf:#0e0f12;--acc:#ff5b3a;--ink:#17181c;--mute:#686a72;--line:#e4e2dd;--card:#f6f5f2;--bg:#fff;--ok:#1f8a70;--warn:#b4560f;
+--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+@media (prefers-color-scheme:dark){:root{--ink:#eceae6;--mute:#a3a4aa;--line:#2a2c31;--card:#1b1d21;--bg:#121316;--ok:#4cc6a2;--warn:#ffb26b}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{font:16px/1.5 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:var(--vf);color:var(--ink);overscroll-behavior:none;overflow:hidden}
+.num{font-variant-numeric:tabular-nums}
+button,label.btn{font:inherit;cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.screen{position:fixed;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* 카메라 화면 */
+#cam{background:var(--vf);color:#f3f1ec}
+.vf{position:relative;flex:1;overflow:hidden;background:radial-gradient(120% 90% at 30% 20%,#2a2d34,#0b0c0f)}
+.vf video,.vf .still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.corner{position:absolute;width:30px;height:30px;border:2px solid rgba(255,255,255,.7);pointer-events:none}
+.c1{top:calc(var(--st) + 64px);left:18px;border-right:0;border-bottom:0;border-radius:8px 0 0 0}.c2{top:calc(var(--st) + 64px);right:18px;border-left:0;border-bottom:0;border-radius:0 8px 0 0}
+.c3{bottom:18px;left:18px;border-right:0;border-top:0;border-radius:0 0 0 8px}.c4{bottom:18px;right:18px;border-left:0;border-top:0;border-radius:0 0 8px 0}
+.topbar{position:absolute;top:0;left:0;right:0;padding:calc(var(--st) + 10px) 14px 10px;display:flex;justify-content:space-between;align-items:center;background:linear-gradient(rgba(0,0,0,.55),transparent)}
+.pill{background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:6px 14px;font-size:14px;font-weight:700}
+.pill i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#888;margin-right:6px;vertical-align:1px;font-style:normal}
+.pill.live i{background:#4cd964}
+.ghost{background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25);color:#f3f1ec;font-size:14px;min-height:40px;border-radius:99px;padding:0 14px}
+.msg{position:absolute;left:24px;right:24px;top:42%;text-align:center;color:rgba(255,255,255,.8);font-size:15px}
+.msg button{margin-top:12px;background:#2a2c32;border-color:#3a3d44;color:#fff}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .35s}
+.flash.go{opacity:.85;transition:none}
+.scan{position:absolute;left:0;right:0;height:3px;background:var(--acc);box-shadow:0 0 18px 4px rgba(255,91,58,.6);top:0;display:none;animation:scan 1.6s ease-in-out infinite alternate}
+.busy .scan{display:block}@keyframes scan{to{top:calc(100% - 3px)}}
+.sheet{position:absolute;left:10px;right:10px;bottom:10px;background:rgba(20,21,25,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:16px;display:none;color:#f3f1ec}
+.sheet.on{display:block}
+.sheet .what{font-size:13px;color:#b9bac0}
+.sheet .ask{font-size:20px;font-weight:700;margin:2px 0 10px;line-height:1.3}
+.sheet .det{font-size:14px;color:#d8d9de;margin:-4px 0 12px}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap}
+.sheet button{background:#2a2c32;border-color:#3a3d44;color:#f3f1ec;font-size:15px}
+.sheet button.yes{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700;flex:1}
+.sheet .ctx{font-size:12px;color:#9ea0a7;margin-top:8px}
+.sheet .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.sheet .grid button{font-size:13px;padding:0 4px}
+.bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:16px 22px calc(var(--sb) + 18px);background:var(--vf)}
+.shutter{width:78px;height:78px;border-radius:50%;border:4px solid #f3f1ec;background:var(--acc);box-shadow:inset 0 0 0 4px var(--vf);padding:0;min-height:0}
+.shutter:active{transform:scale(.94)}
+.shutter:disabled{opacity:.5}
+.last{justify-self:start;width:52px;height:52px;border-radius:12px;border:2px solid rgba(255,255,255,.8);background:#25272c center/cover;padding:0;min-height:0;position:relative;color:#fff;font-size:12px}
+.last b{position:absolute;top:-8px;right:-8px;background:var(--acc);border-radius:99px;font-size:11px;padding:1px 6px}
+.side{justify-self:end;position:relative;width:52px;height:52px;border-radius:50%;border:1px solid #3a3d44;background:#1d1f24;color:#f3f1ec;font-size:12px;padding:0;min-height:0;display:grid;place-items:center;cursor:pointer}
+.side input{position:absolute;width:1px;height:1px;opacity:0}
+
+/* 정리함·설정 화면 */
+.page{background:var(--bg);color:var(--ink);overflow-y:auto;-webkit-overflow-scrolling:touch}
+.head{position:sticky;top:0;z-index:2;background:var(--bg);padding:calc(var(--st) + 10px) 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+.head h1{font-size:20px;margin:0;flex:1}
+.wrap{padding:14px 16px calc(var(--sb) + 30px);max-width:720px;margin:0 auto;width:100%}
+.stats{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-bottom:12px}
+.stats b{color:var(--ink);font-size:20px;margin-right:3px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.tabs button{flex:none;font-size:14px;min-height:38px;border-radius:99px;scroll-snap-align:start}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs .n{font-size:12px;opacity:.7}
+.clock{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 0 14px;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;font-size:14px;color:var(--mute)}
+.clock b{color:var(--ink)}.clock button{min-height:36px;font-size:13px;padding:0 10px}
+.list{display:grid;gap:10px}
+.it{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--card);align-items:start}
+.it img{width:76px;height:76px;border-radius:10px;object-fit:cover;background:#222;cursor:zoom-in}
+.it h3{font-size:16px;margin:0;line-height:1.3}
+.it .meta{font-size:13px;color:var(--mute);margin-top:2px}
+.it .life{font-size:13px;margin-top:6px;font-weight:600}
+.life.soon{color:var(--warn)}.life.keep{color:var(--ok)}
+.it .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.it .acts button{min-height:36px;font-size:13px;padding:0 10px;border-radius:10px;background:var(--bg)}
+.kv{font-size:14px;margin-top:4px;overflow-wrap:anywhere}.kv span{color:var(--mute)}
+.kcal{width:88px;font:inherit;font-size:16px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.empty{padding:28px 16px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:14px;font-size:15px}
+.total{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:4px 2px 10px;font-size:14px;color:var(--mute)}
+.total b{font-size:24px;color:var(--ink);white-space:nowrap}
+.field{display:grid;gap:6px;margin:16px 0}
+.field label{font-weight:700;font-size:15px}
+.field input,.field select{font:inherit;font-size:16px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);width:100%}
+.note{font-size:14px;color:var(--mute);margin:6px 0}
+.ok{color:var(--ok)}.bad{color:#d23b2a}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;z-index:20;padding:calc(var(--st) + 56px) 12px calc(var(--sb) + 80px)}
+.viewer.on{display:block}
+.viewer img{width:100%;height:100%;object-fit:contain}
+.viewer .vbar{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 16px);display:flex;justify-content:center;gap:10px}
+.viewer .vbar button{background:#2a2c32;border-color:#3a3d44;color:#fff}
+.viewer .x{position:absolute;top:calc(var(--st) + 10px);right:12px}
+.toast{position:fixed;left:50%;bottom:calc(var(--sb) + 120px);transform:translateX(-50%);background:#f3f1ec;color:#17181c;padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(92vw,480px);opacity:0;transition:opacity .2s;pointer-events:none;z-index:30;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- 카메라 -->
+<section class="screen on" id="cam" aria-label="카메라">
+  <div class="vf" id="vf">
+    <video id="video" playsinline muted autoplay></video>
+    <img class="still" id="still" alt="" hidden>
+    <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+    <div class="topbar">
+      <span class="pill" id="aiPill"><i></i>AI 모드</span>
+      <button type="button" class="ghost" id="toSet">설정</button>
+    </div>
+    <div class="msg" id="msg" hidden></div>
+    <div class="flash" id="flash"></div>
+    <div class="scan"></div>
+    <div class="sheet" id="sheet" aria-live="polite"></div>
+  </div>
+  <div class="bar">
+    <button type="button" class="last" id="toOrg" aria-label="정리함 열기">정리함</button>
+    <button type="button" class="shutter" id="shutter" aria-label="사진 찍기"></button>
+    <label class="side" aria-label="앨범에서 고르기">앨범<input type="file" accept="image/*" id="pick"></label>
+  </div>
+</section>
+
+<!-- 정리함 -->
+<section class="screen page" id="org" aria-label="정리함">
+  <div class="head"><button type="button" id="orgBack">← 카메라</button><h1>정리함</h1></div>
+  <div class="wrap">
+    <div class="stats" id="stats"></div>
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div class="clock">시연용 시계: <b class="num" id="today"></b>
+      <button type="button" id="skip">하루 지나기 ▶</button>
+      <button type="button" id="reset">처음부터</button>
+    </div>
+    <div id="panel"></div>
+  </div>
+</section>
+
+<!-- 설정 -->
+<section class="screen page" id="set" aria-label="설정">
+  <div class="head"><button type="button" id="setBack">← 카메라</button><h1>설정</h1></div>
+  <div class="wrap">
+    <p class="note">사진을 알아보려면 Claude API 키가 필요해요. 키는 이 폰에만 저장되고, 사진을 분석할 때만 Anthropic으로 직접 전송돼요. 키가 없으면 찍은 뒤 종류를 직접 고르는 방식으로 쓸 수 있어요.</p>
+    <div class="field"><label for="key">Claude API 키</label><input id="key" type="password" autocomplete="off" placeholder="sk-ant-로 시작하는 키"></div>
+    <div class="field"><label for="model">AI 모델</label>
+      <select id="model">
+        <option value="claude-haiku-5-5">Claude Haiku 5.5 · 빠르고 저렴 (추천)</option>
+        <option value="claude-sonnet-5-5">Claude Sonnet 5.5 · 더 정확</option>
+      </select></div>
+    <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="primary" id="saveKey">저장하고 연결 확인</button>
+      <button type="button" id="clearKey">키 지우기</button>
+    </div>
+    <p class="note" id="keyState"></p>
+    <div class="field"><label for="keepMem">찍은 추억 사진을 폰에도 저장</label>
+      <select id="keepMem"><option value="ask">저장 버튼을 눌렀을 때만</option><option value="auto">추억 사진이면 자동으로 저장 창 띄우기</option></select></div>
+    <p class="note">칼로리는 사진으로 본 추정치라 오차가 있어요. 정리함에서 숫자를 눌러 고칠 수 있어요. 시연할 때는 개인정보가 담긴 실제 영수증·명함 대신 샘플을 쓰세요.</p>
+  </div>
+</section>
+
+<div class="viewer" id="viewer"><button type="button" class="x" id="vClose">닫기</button><img id="vImg" alt=""><div class="vbar"><button type="button" id="vSave">폰에 저장</button></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAY=864e5;
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let M=ls.get('aicam-meta',{offset:0,moved:0});
+const saveMeta=()=>ls.set('aicam-meta',M);
+let CFG=ls.get('aicam-cfg',{key:'',model:'claude-haiku-5-5',keepMem:'ask'});
+const now=()=>Date.now()+M.offset*DAY;
+const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const md=t=>{const d=new Date(t);return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+'일월화수목금토'[d.getDay()]+')'};
+const won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2800)}
+
+/* ---------- 저장소 (IndexedDB, 실패하면 메모리) ---------- */
+let ITEMS=[],db=null;
+function idb(){return new Promise(res=>{try{const r=indexedDB.open('aicam',1);r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}})}
+const tx=(mode,fn)=>new Promise(res=>{if(!db)return res();try{const t=db.transaction('items',mode);const s=t.objectStore('items');const out=fn(s);t.oncomplete=()=>res(out&&out.result);t.onerror=()=>res()}catch(e){res()}});
+const put=it=>tx('readwrite',s=>s.put(it));
+const del=id=>tx('readwrite',s=>s.delete(id));
+async function loadAll(){db=await idb();if(!db)return;ITEMS=(await tx('readonly',s=>s.getAll()))||[];ITEMS.sort((a,b)=>b.created-a.created)}
+
+/* ---------- 분류 정의 ---------- */
+const CAT={
+ food:{name:'음식',ask:'칼로리 기록할까요?',yes:'식단에 기록'},
+ receipt:{name:'영수증',ask:'가계부에 넣을까요?',yes:'가계부에 넣기'},
+ parking:{name:'주차 위치',ask:'주차 위치로 저장할까요?',yes:'주차 위치 저장'},
+ card:{name:'명함',ask:'연락처에 저장할까요?',yes:'연락처 저장'},
+ coupon:{name:'쿠폰·티켓',ask:'유효기간 알림을 켤까요?',yes:'알림 켜기'},
+ document:{name:'필기·슬라이드',ask:'글자만 뽑아 수업 노트로 저장할까요?',yes:'노트로 저장'},
+ memory:{name:'일반 사진',ask:'추억 사진으로 저장할게요',yes:'갤러리에 저장'}
+};
+const TABS=[['temp','임시함'],['diet','식단'],['ledger','가계부'],['contacts','연락처'],['notes','수업 노트'],['gallery','갤러리'],['trash','휴지통']];
+let tab='temp',cur=null;
+
+/* ---------- 화면 전환 ---------- */
+function show(id){for(const s of document.querySelectorAll('.screen'))s.classList.toggle('on',s.id===id);if(id==='cam')startCam();else stopCam();if(id==='org')render();if(id==='set')fillSet()}
+$('#toOrg').onclick=()=>show('org');$('#orgBack').onclick=()=>show('cam');
+$('#toSet').onclick=()=>show('set');$('#setBack').onclick=()=>show('cam');
+
+/* ---------- 카메라 ---------- */
+let stream=null;
+function camMsg(html){const m=$('#msg');m.innerHTML=html;m.hidden=!html}
+async function startCam(){
+ if(stream||cur)return;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg('이 브라우저에서는 실시간 카메라를 쓸 수 없어요.<br>오른쪽 아래 <b>앨범</b>으로 사진을 골라주세요.');return}
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
+  const v=$('#video');v.srcObject=stream;await v.play().catch(()=>{});camMsg('');
+ }catch(e){
+  stream=null;
+  const why=location.protocol!=='https:'&&location.hostname!=='localhost'?'카메라는 https 주소에서만 켜져요.':'카메라 권한이 거부됐어요. 브라우저 설정에서 카메라를 허용해 주세요.';
+  camMsg(esc(why)+'<br><button type="button" id="retry">다시 시도</button>');
+  const r=$('#retry');if(r)r.onclick=()=>startCam();
+ }
+}
+function stopCam(){if(stream){for(const t of stream.getTracks())t.stop();stream=null;$('#video').srcObject=null}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCam();else if($('#cam').classList.contains('on'))startCam()});
+
+function canvasFrom(src,w,h,max){const k=Math.min(1,max/Math.max(w,h));const c=document.createElement('canvas');c.width=Math.round(w*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(src,0,0,c.width,c.height);return c}
+async function loadImg(file){const url=URL.createObjectURL(file);const img=new Image();await new Promise((r,j)=>{img.onload=r;img.onerror=j;img.src=url});return {img,url}}
+
+async function capture(){
+ const v=$('#video');if(!stream||!v.videoWidth){toast('카메라가 아직 준비되지 않았어요');return}
+ const f=$('#flash');f.classList.add('go');requestAnimationFrame(()=>requestAnimationFrame(()=>f.classList.remove('go')));
+ const full=canvasFrom(v,v.videoWidth,v.videoHeight,1600);
+ await handle(full);
+}
+$('#shutter').onclick=capture;
+$('#pick').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{const {img,url}=await loadImg(file);const full=canvasFrom(img,img.naturalWidth,img.naturalHeight,1600);URL.revokeObjectURL(url);await handle(full)}
+ catch(err){toast('이 사진 형식은 열 수 없어요. JPG나 PNG로 해주세요')}
+};
+
+async function handle(full){
+ const img=full.toDataURL('image/jpeg',.85);
+ const thumb=canvasFrom(full,full.width,full.height,260).toDataURL('image/jpeg',.72);
+ const ai=canvasFrom(full,full.width,full.height,1024).toDataURL('image/jpeg',.82).split(',')[1];
+ cur={img,thumb};
+ const st=$('#still');st.src=img;st.hidden=false;stopCam();$('#shutter').disabled=true;
+ if(!CFG.key){showPicker();return}
+ $('#vf').classList.add('busy');sheet('<div class="what">분석 중…</div><div class="ask">무엇을 찍었는지 보고 있어요</div><div class="row"><button type="button" data-cancel>취소</button></div>');
+ try{const v=await askClaude(ai);if(!cur)return;cur.ai=v;suggest(v)}
+ catch(e){if(!cur)return;toast('AI 분석 실패: '+String(e.message||e).slice(0,80));showPicker()}
+ finally{$('#vf').classList.remove('busy')}
+}
+
+/* ---------- Claude API ---------- */
+const PROMPT=()=>`너는 스마트폰 카메라의 'AI 모드'야. 사진을 보고 사용자가 왜 찍었는지 판단해.
+category는 다음 중 하나: food(음식), receipt(영수증), parking(주차장 기둥·주차 위치 표시), card(명함), coupon(쿠폰·티켓·기프티콘·바코드), document(칠판·필기·강의 슬라이드·문서), memory(풍경·사람·반려동물 등 추억용 일반 사진).
+확신이 낮으면 memory로 하고 confidence를 낮게 줘. 오늘 날짜는 ${ymd(now())}.
+JSON 하나만 답해. 다른 말은 쓰지 마. 해당 category의 필드만 채우고 모르는 값은 null:
+{"category":"...","confidence":0.0,"label":"한국어 짧은 이름(15자 이내)",
+"food":{"items":[{"name":"","kcal":0}],"kcal":0,"carb":0,"protein":0,"fat":0},
+"receipt":{"store":"","date":"YYYY-MM-DD","total":0},
+"parking":{"spot":"층과 기둥 번호, 예: B2-17"},
+"card":{"name":"","company":"","phone":"","email":""},
+"coupon":{"title":"","expires":"YYYY-MM-DD"},
+"document":{"text":"핵심 내용 2~3줄 한국어 요약"}}
+칼로리와 탄단지(g)는 보이는 양을 기준으로 한 추정치 정수로.`;
+
+async function askClaude(b64,ping){
+ const content=ping?[{type:'text',text:'연결 확인입니다. "ok"라고만 답하세요.'}]:[{type:'image',source:{type:'base64',media_type:'image/jpeg',data:b64}},{type:'text',text:PROMPT()}];
+ const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':CFG.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+  body:JSON.stringify({model:CFG.model,max_tokens:ping?10:900,messages:[{role:'user',content}]})});
+ if(!r.ok){let m=r.status+'';try{const j=await r.json();m+=' '+(j.error&&j.error.message||'')}catch(e){}throw new Error(m)}
+ const j=await r.json();const txt=(j.content||[]).map(c=>c.text||'').join('');
+ if(ping)return txt;
+ const m=txt.match(/\{[\s\S]*\}/);if(!m)throw new Error('응답을 읽지 못했어요');return JSON.parse(m[0]);
+}
+
+/* ---------- 제안 시트 ---------- */
+function sheet(html){const s=$('#sheet');s.innerHTML=html;s.classList.toggle('on',!!html)}
+function showPicker(){
+ sheet(`<div class="what">${CFG.key?'직접 고르기':'API 키 없이 쓰는 중'}</div><div class="ask">무엇을 찍었나요?</div><div class="grid">${Object.keys(CAT).map(k=>`<button type="button" data-pick="${k}">${CAT[k].name}</button>`).join('')}</div><div class="row" style="margin-top:8px"><button type="button" data-cancel>다시 찍기</button></div>`);
+}
+const PICKDATA={food:{label:'음식',food:{items:[],kcal:0,carb:0,protein:0,fat:0}},receipt:{label:'영수증',receipt:{store:'',date:null,total:0}},parking:{label:'주차 위치',parking:{spot:''}},card:{label:'명함',card:{}},coupon:{label:'쿠폰',coupon:{title:'',expires:null}},document:{label:'노트',document:{text:''}},memory:{label:'추억 사진'}};
+function detail(v){
+ const k=v.category,d=v[k]||{};
+ if(k==='food')return `약 <b class="num">${esc(d.kcal??'?')}</b>kcal · 탄 ${esc(d.carb??'-')}g 단 ${esc(d.protein??'-')}g 지 ${esc(d.fat??'-')}g`;
+ if(k==='receipt')return `${esc(d.store||'가게 미확인')} · <span class="num">${esc(won(d.total))}</span>`;
+ if(k==='parking')return `위치 <b class="num">${esc(d.spot||'번호 인식 실패')}</b>`;
+ if(k==='card')return `${esc(d.name||'')} · ${esc(d.company||'')}`;
+ if(k==='coupon')return `${esc(d.title||'')} · ${esc(d.expires||'기한 미확인')}까지`;
+ if(k==='document')return esc(d.text||'');
+ return '';
+}
+function suggest(v){
+ const k=CAT[v.category]?v.category:'memory';v.category=k;
+ const low=(v.confidence??1)<0.5&&k!=='memory';
+ const h=new Date(now()).getHours();
+ const ctx=k==='food'&&((h>=11&&h<14)||(h>=17&&h<20))?'식사 시간대라 칼로리 기록을 먼저 물어봤어요':low?'확실하지 않아서 한 번 더 물어봐요':'';
+ const det=detail(v);
+ sheet(`<div class="what">${esc(v.label||CAT[k].name)} 인식${low?' (확신 낮음)':''}</div>
+ <div class="ask">${CAT[k].ask}</div>${det?`<div class="det">${det}</div>`:''}
+ <div class="row"><button type="button" class="yes" data-yes>${CAT[k].yes}</button>${k!=='memory'?'<button type="button" data-no>그냥 사진</button>':''}<button type="button" data-cancel>취소</button></div>
+ ${ctx?`<div class="ctx">${esc(ctx)}</div>`:''}`);
+}
+function resetCam(){cur=null;sheet('');$('#still').hidden=true;$('#shutter').disabled=false;startCam()}
+$('#sheet').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-cancel')){resetCam();return}
+ if(!cur)return;
+ if(b.dataset.pick){const k=b.dataset.pick;const v=Object.assign({category:k,confidence:1},JSON.parse(JSON.stringify(PICKDATA[k])));cur.ai=v;suggest(v);return}
+ if(b.hasAttribute('data-yes'))accept(cur.ai.category);
+ if(b.hasAttribute('data-no'))accept('memory');
+};
+
+async function accept(k){
+ const v=cur.ai||{};const t=now();
+ const it={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),cat:k,img:cur.img,thumb:cur.thumb,label:v.label||CAT[k].name,data:v[k]||{},created:t,status:'active',pinned:false,expires:null,rule:''};
+ if(k==='receipt'){it.expires=t+7*DAY;it.rule='가계부 입력 완료 · 7일 뒤 정리'}
+ if(k==='parking'){it.expires=t+3*DAY;it.rule='출차하면 정리 (최대 3일)'}
+ if(k==='card'){it.expires=t+DAY;it.rule='연락처 저장 완료 · 1일 뒤 정리'}
+ if(k==='coupon'){const e=it.data.expires?new Date(it.data.expires+'T23:59:59').getTime():NaN;it.expires=(isNaN(e)?t+30*DAY:e)+1;it.rule='유효기간이 지나면 정리 · 하루 전 알림'}
+ ITEMS.unshift(it);await put(it);
+ toast({food:'식단에 기록했어요',receipt:'가계부에 넣었어요. 영수증 사진은 7일 뒤 정리돼요',parking:'주차 위치를 저장했어요. 출차하면 사진이 정리돼요',card:'연락처에 저장했어요. 명함 사진은 내일 정리돼요',coupon:'유효기간 알림을 켰어요',document:'수업 노트로 저장했어요',memory:'추억 사진으로 저장했어요'}[k]);
+ tab={food:'diet',receipt:'ledger',parking:'temp',card:'contacts',coupon:'temp',document:'notes',memory:'gallery'}[k];
+ if(k==='memory'&&CFG.keepMem==='auto')saveToPhone(it);
+ updateLast();resetCam();
+}
+
+/* ---------- 폰에 저장 ---------- */
+async function saveToPhone(it){
+ try{
+  const blob=await (await fetch(it.img)).blob();
+  const name='AI카메라_'+ymd(it.created).replace(/-/g,'')+'_'+it.id.slice(-4)+'.jpg';
+  const file=new File([blob],name,{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:it.label});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast('다운로드 폴더에 저장했어요');
+ }catch(e){if(e&&e.name!=='AbortError')toast('저장하지 못했어요')}
+}
+
+/* ---------- 수명 규칙 ---------- */
+async function tick(){
+ const t=now();let moved=0;
+ for(const it of ITEMS){
+  if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){it.status='trash';it.trashed=t;moved++;await put(it)}
+  if(it.status==='active'&&it.cat==='coupon'&&!it.warned&&it.expires-t<=DAY&&it.expires>t){it.warned=true;await put(it);toast(`${it.label}: 유효기간이 내일까지예요`)}
+ }
+ const gone=ITEMS.filter(it=>it.status==='trash'&&it.trashed+30*DAY<=t);
+ for(const it of gone)await del(it.id);
+ ITEMS=ITEMS.filter(it=>!gone.includes(it));
+ if(moved){M.moved+=moved;saveMeta();toast(`목적이 끝난 사진 ${moved}장을 휴지통으로 옮겼어요`)}
+}
+
+/* ---------- 정리함 그리기 ---------- */
+const act=it=>it.status==='active';
+function life(it){
+ if(it.status==='trash')return `<div class="life">휴지통 · ${Math.max(0,Math.ceil((it.trashed+30*DAY-now())/DAY))}일 뒤 완전 삭제</div>`;
+ if(!it.expires)return `<div class="life keep">계속 보관</div>`;
+ if(it.pinned)return `<div class="life keep">고정됨 · 자동 정리 안 함</div>`;
+ const d=Math.ceil((it.expires-now())/DAY);
+ return `<div class="life ${d<=1?'soon':''}">${d<=0?'오늘':'D-'+d} 정리 · ${esc(it.rule)}</div>`;
+}
+function acts(it){
+ if(it.status==='trash')return `<button type="button" data-act="restore" data-id="${it.id}">복구</button>`;
+ let a='';
+ if(it.cat==='parking')a+=`<button type="button" data-act="out" data-id="${it.id}">출차 완료</button>`;
+ if(it.expires)a+=`<button type="button" data-act="pin" data-id="${it.id}">${it.pinned?'고정 해제':'고정'}</button>`;
+ a+=`<button type="button" data-act="save" data-id="${it.id}">폰에 저장</button><button type="button" data-act="del" data-id="${it.id}">지우기</button>`;
+ return a;
+}
+function card(it,extra=''){
+ return `<article class="it"><img src="${esc(it.thumb)}" alt="${esc(it.label)}" data-view="${it.id}"><div><h3>${esc(it.label)}</h3><div class="meta">${CAT[it.cat].name} · ${md(it.created)}</div>${extra}${life(it)}<div class="acts">${acts(it)}</div></div></article>`;
+}
+const empty=t=>`<div class="empty">${t}</div>`;
+const listOf=(l,f=()=> '')=>`<div class="list">${l.map(i=>card(i,f(i))).join('')}</div>`;
+function panel(){
+ const I=ITEMS,t=now();
+ if(tab==='temp'){const l=I.filter(i=>act(i)&&i.expires);return l.length?listOf(l,i=>i.cat==='parking'?`<div class="kv"><span>위치</span> <b class="num">${esc(i.data.spot||'-')}</b></div>`:i.cat==='coupon'?`<div class="kv">${esc(i.data.title||'')}</div>`:''):empty('주차 기둥, 영수증, 명함, 쿠폰을 찍으면 남은 기간과 함께 여기에 모여요')}
+ if(tab==='diet'){const l=I.filter(i=>act(i)&&i.cat==='food');const today=l.filter(i=>ymd(i.created)===ymd(t)).reduce((s,i)=>s+(+i.data.kcal||0),0);
+  return l.length?`<div class="total"><span>오늘 먹은 양 (추정)</span><b class="num">${today.toLocaleString()} kcal</b></div>`+listOf(l,i=>`<div class="kv"><input class="kcal num" type="number" inputmode="numeric" data-kcal="${i.id}" value="${esc(i.data.kcal??0)}" aria-label="칼로리 수정"> kcal <span>(추정치, 눌러서 수정)</span></div><div class="kv"><span>${esc((i.data.items||[]).map(x=>x.name).join(', '))}</span></div>`):empty('음식을 찍으면 칼로리와 영양소가 기록돼요')}
+ if(tab==='ledger'){const l=I.filter(i=>i.cat==='receipt');const sum=l.reduce((s,i)=>s+(+i.data.total||0),0);
+  return l.length?`<div class="total"><span>가계부 합계 · 사진이 정리돼도 기록은 남아요</span><b class="num">${won(sum)}</b></div>`+listOf(l,i=>`<div class="kv">${esc(i.data.store||'')} · <b class="num">${esc(won(i.data.total))}</b> <span>${esc(i.data.date||'')}</span></div>`):empty('영수증을 찍으면 금액·가게·날짜가 들어와요')}
+ if(tab==='contacts'){const l=I.filter(i=>i.cat==='card');return l.length?listOf(l,i=>`<div class="kv"><b>${esc(i.data.name||'')}</b> ${esc(i.data.company||'')}</div><div class="kv num">${esc(i.data.phone||'')} <span>${esc(i.data.email||'')}</span></div>`):empty('명함을 찍으면 연락처가 저장되고 사진은 다음 날 정리돼요')}
+ if(tab==='notes'){const l=I.filter(i=>act(i)&&i.cat==='document');return l.length?listOf(l,i=>`<div class="kv">${esc(i.data.text||'')}</div>`):empty('칠판이나 슬라이드를 찍으면 글자만 뽑아 노트로 남겨요')}
+ if(tab==='gallery'){const l=I.filter(i=>act(i)&&i.cat==='memory');return l.length?listOf(l):empty('추억 사진만 남는 깨끗한 갤러리예요')}
+ const l=I.filter(i=>i.status==='trash');return l.length?listOf(l):empty('목적이 끝난 사진이 여기로 와요. 30일 동안 복구할 수 있어요');
+}
+async function render(){
+ await tick();
+ const I=ITEMS;
+ const cnt={temp:I.filter(i=>act(i)&&i.expires).length,diet:I.filter(i=>act(i)&&i.cat==='food').length,ledger:I.filter(i=>i.cat==='receipt').length,contacts:I.filter(i=>i.cat==='card').length,notes:I.filter(i=>act(i)&&i.cat==='document').length,gallery:I.filter(i=>act(i)&&i.cat==='memory').length,trash:I.filter(i=>i.status==='trash').length};
+ $('#tabs').innerHTML=TABS.map(([k,n])=>`<button type="button" role="tab" aria-selected="${k===tab}" data-tab="${k}">${n} <span class="n num">${cnt[k]}</span></button>`).join('');
+ $('#stats').innerHTML=`<span><b class="num">${cnt.gallery}</b>장 추억</span><span><b class="num">${cnt.temp}</b>장 임시</span><span><b class="num">${M.moved}</b>장 자동 정리됨</span>`;
+ $('#today').textContent=md(now())+(M.offset?` (+${M.offset}일)`:'');
+ $('#panel').innerHTML=panel();
+ updateLast();
+}
+function updateLast(){
+ const b=$('#toOrg');const a=ITEMS.find(i=>i.status==='active');
+ const temp=ITEMS.filter(i=>act(i)&&i.expires).length;
+ b.style.backgroundImage=a?`url("${a.thumb}")`:'none';b.innerHTML=(a?'':'정리함')+(temp?`<b class="num">${temp}</b>`:'');
+}
+
+$('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;render()}};
+$('#panel').onclick=async e=>{
+ const v=e.target.closest('[data-view]');if(v){openViewer(v.dataset.view);return}
+ const b=e.target.closest('[data-act]');if(!b)return;const it=ITEMS.find(i=>i.id===b.dataset.id);if(!it)return;
+ const a=b.dataset.act;
+ if(a==='save'){saveToPhone(it);return}
+ if(a==='out'){it.status='trash';it.trashed=now();M.moved++;saveMeta();toast('출차 완료! 주차 사진을 정리했어요')}
+ if(a==='pin'){it.pinned=!it.pinned;toast(it.pinned?'고정했어요. 자동으로 지우지 않아요':'고정을 풀었어요')}
+ if(a==='del'){it.status='trash';it.trashed=now();toast('휴지통으로 옮겼어요')}
+ if(a==='restore'){it.status='active';it.pinned=true;toast('복구했어요. 다시 지워지지 않게 고정해 뒀어요')}
+ await put(it);render();
+};
+$('#panel').onchange=async e=>{const i=e.target.closest('[data-kcal]');if(!i)return;const it=ITEMS.find(x=>x.id===i.dataset.kcal);if(it){it.data.kcal=Math.max(0,Math.round(+i.value||0));await put(it);render();toast('칼로리를 고쳤어요')}};
+$('#skip').onclick=()=>{M.offset++;saveMeta();render()};
+let armed=false;
+$('#reset').onclick=async e=>{
+ if(!armed){armed=true;e.target.textContent='한 번 더 누르면 전부 삭제';setTimeout(()=>{armed=false;e.target.textContent='처음부터'},3000);return}
+ for(const it of ITEMS)await del(it.id);ITEMS=[];M={offset:0,moved:0};saveMeta();armed=false;e.target.textContent='처음부터';tab='temp';render();toast('처음 상태로 돌렸어요');
+};
+
+/* ---------- 사진 크게 보기 ---------- */
+let viewing=null;
+function openViewer(id){viewing=ITEMS.find(i=>i.id===id);if(!viewing)return;$('#vImg').src=viewing.img;$('#viewer').classList.add('on')}
+$('#vClose').onclick=()=>{$('#viewer').classList.remove('on');viewing=null};
+$('#vSave').onclick=()=>{if(viewing)saveToPhone(viewing)};
+
+/* ---------- 설정 ---------- */
+function setPill(){$('#aiPill').classList.toggle('live',!!CFG.key)}
+function fillSet(){$('#key').value=CFG.key;$('#model').value=CFG.model;$('#keepMem').value=CFG.keepMem;$('#keyState').textContent=CFG.key?'키가 저장되어 있어요.':'키가 없어요. 찍은 뒤 종류를 직접 고르는 방식으로 동작해요.';$('#keyState').className='note'}
+$('#saveKey').onclick=async()=>{
+ CFG.key=$('#key').value.trim();CFG.model=$('#model').value;CFG.keepMem=$('#keepMem').value;ls.set('aicam-cfg',CFG);setPill();
+ const s=$('#keyState');if(!CFG.key){s.textContent='키 없이 저장했어요.';return}
+ s.textContent='연결 확인 중…';s.className='note';
+ try{await askClaude(null,true);s.textContent='연결됐어요! 이제 찍으면 AI가 알아봐요.';s.className='note ok'}
+ catch(e){s.textContent='연결 실패: '+String(e.message||e).slice(0,120);s.className='note bad'}
+};
+$('#clearKey').onclick=()=>{CFG.key='';ls.set('aicam-cfg',CFG);setPill();fillSet()};
+$('#keepMem').onchange=()=>{CFG.keepMem=$('#keepMem').value;ls.set('aicam-cfg',CFG)};
+
+/* ---------- 시작 ---------- */
+(async()=>{
+ await loadAll();setPill();updateLast();startCam();await tick();updateLast();
+ if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
+}
+</script>
+</body>
+</html>
