@@ -20,4 +20,6 @@
 - 파일 나누기, 폰 연락처·캘린더 연동: 보류
 - 폰과 claude.ai 화면 안에서의 실제 확인 (백업 다운로드 권한 등)
 
-참고: 내 PC의 `ai-mode-camera/requirements-expanded.md` 원본은 이 저장소에 없어요.
+전체 보완점·질문 목록과 진행 상황: `ai-mode-camera/requirements-expanded.md`
+
+이전 세션 기록: https://claude.ai/code/session_01Hdt8Wx7GvxJaNYMgQqYa7y
