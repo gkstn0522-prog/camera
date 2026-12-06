@@ -284,7 +284,12 @@ try{
  const j=localStorage.getItem('aicam-v2');
  if(j)S=Object.assign(S,JSON.parse(j));
  else{const o=JSON.parse(localStorage.getItem('aicam-v1')||'null');if(o&&o.items)S.items=o.items.map(i=>Object.assign(i,{_local:true}))}
-}catch(e){}
+}catch(e){
+ /* 저장된 기록이 깨져 있으면 덮어쓰기 전에 원본을 따로 보관해요 */
+ let kept=false;try{const raw=localStorage.getItem('aicam-v2');if(raw){localStorage.setItem('aicam-v2-broken',raw);kept=true}}catch(x){}
+ S={items:[],cfg:{goal:2000,tempDays:7}};
+ setTimeout(()=>{try{toast(kept?'저장된 기록을 읽지 못했어요. 원본은 따로 보관해 뒀어요':'저장된 기록을 읽지 못했어요')}catch(x){}},800);
+}
 const CFG=()=>S.cfg||(S.cfg={goal:2000,tempDays:7});
 /* 기록은 localStorage, 미리보기 사진(thumb)은 IndexedDB('id_t')에 둬요.
    IndexedDB에 같은 사진이 저장된 것이 확인된 항목만 localStorage에서 thumb을 빼요.
