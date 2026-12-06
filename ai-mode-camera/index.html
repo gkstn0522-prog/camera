@@ -1111,6 +1111,14 @@ function tick(){
 }
 
 /* ---------- 정리함 ---------- */
+const CAN_SHARE=(()=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File([new Blob(['x'],{type:'image/jpeg'})],'a.jpg',{type:'image/jpeg'})]}))}catch(e){return false}})();
+async function shareItem(it){
+ const b=await imgBlob(it.id)||(it.thumb?await (await fetch(it.thumb)).blob():null);
+ if(!b){toast('공유할 사진이 이 기기에 없어요');return}
+ const f=new File([b],(it.label||'사진').replace(/[\\/:*?"<>|]/g,'').slice(0,30)+'.jpg',{type:b.type||'image/jpeg'});
+ try{await navigator.share({files:[f]})}catch(e){if(e&&e.name==='AbortError')return;toast('공유하지 못했어요');return}
+ if(it.expires&&!it.pinned){it.status='trash';it.trashed=now();persist(it);render();toast('공유한 사진을 휴지통으로 옮겼어요',()=>{it.status='active';delete it.trashed;persist(it);render();toast('되돌렸어요')})}
+}
 const act=it=>it.status==='active';
 function life(it){
  if(it.status==='trash')return `<div class="life">휴지통 · ${Math.max(0,Math.ceil((it.trashed+30*DAY-now())/DAY))}일 뒤 완전 삭제</div>`;
@@ -1137,6 +1145,7 @@ function acts(it){
  if(PLACE_FROM.includes(it.cat))a+=B('toplace','장소 저장');
  if(ai)a+=B('askit','물어보기');
  a+=B('edit','수정');
+ if(CAN_SHARE&&it.status==='active')a+=B('share',it.expires?'공유 후 정리':'공유');
  if(it.expires&&!it.pinned)a+=B('ext','하루 더');
  if(it.expires)a+=B('pin',it.pinned?'고정 해제':'고정');
  if(dl)a+=B('save','폰에 저장');
@@ -1229,6 +1238,7 @@ $('#panel').onclick=async e=>{
  if(a==='evics'){evIcs(it);return}
  if(a==='edit'){openEdit(it);return}
  if(a==='askit'){askAbout(it);return}
+ if(a==='share'){shareItem(it);return}
  if(a==='toplace'){placeFromItem(it);return}
  if(a==='code'){openCode(it);return}
  if(a==='split'){openSplit(it);return}
