@@ -1189,9 +1189,11 @@ function dietSum(l){
  return `<div class="sum"><h4>오늘 먹은 양 (추정)</h4><div class="big num">${v[6].toLocaleString()} kcal</div><div class="goal"><label for="goal">하루 목표</label><input id="goal" class="num" type="number" inputmode="numeric" min="0" step="50" value="${esc(CFG().goal)}"> kcal · <b class="num">${CFG().goal-v[6]>=0?(CFG().goal-v[6]).toLocaleString()+' kcal 남음':(v[6]-CFG().goal).toLocaleString()+' kcal 넘음'}</b></div><h4 style="margin-top:14px">최근 7일</h4><div class="week">${days.map((d,k)=>`<div class="${k===6?'t':''}"><span class="num">${v[k]||''}</span><i style="height:${Math.round(v[k]/mx*70)}px"></i><span>${'일월화수목금토'[new Date(d+'T00:00').getDay()]}</span></div>`).join('')}</div><div class="acts">${dl?'<button type="button" data-csv="diet">엑셀(CSV)로 받기</button>':''}</div></div>`;
 }
 let Q='';
+const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+const cho=t=>Array.from(t,c=>{const n=c.charCodeAt(0)-44032;return n>=0&&n<11172?CHO[Math.floor(n/588)]:/\s/.test(c)?'':c}).join('');
 function panel(){
  const I=S.items;
- if(Q){const q=Q.toLowerCase();const l=I.filter(i=>(i.label+' '+CAT[i.cat].name+' '+JSON.stringify(i.data||{})).toLowerCase().includes(q));return `<div class="total"><span>"${esc(Q)}" 검색 결과</span><b class="num">${l.length}건</b></div>`+list(l,'찾는 기록이 없어요')}
+ if(Q){const q=Q.toLowerCase().trim(),ch=/^[ㄱ-ㅎ\s]+$/.test(q);const l=I.filter(i=>{const t=(i.label+' '+CAT[i.cat].name+' '+JSON.stringify(i.data||{})).toLowerCase();return t.includes(q)||(ch&&cho(t).includes(q.replace(/\s+/g,'')))});return `<div class="total"><span>"${esc(Q)}" 검색 결과</span><b class="num">${l.length}건</b></div>`+list(l,'찾는 기록이 없어요')}
  if(tab==='temp'){const l=I.filter(i=>act(i)&&i.expires).sort((a,b)=>(a.pinned-b.pinned)||(a.expires-b.expires));const soon=l.filter(i=>!i.pinned&&i.expires-now()<=DAY);
   return (soon.length?`<div class="total"><span>내일까지 정리될 사진 <b class="num">${soon.length}장</b></span><button type="button" data-extall>모두 하루 더</button></div>`:'')+list(l,'임시 촬영으로 찍은 사진과 주차·영수증·명함·쿠폰 사진이 남은 기간과 함께 여기에 모여요')}
  if(tab==='diet'){const l=I.filter(i=>i.cat==='food'&&act(i));return dietSum(l)+list(l,'음식을 찍으면 칼로리와 영양소가 기록돼요')}
