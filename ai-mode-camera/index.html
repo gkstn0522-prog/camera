@@ -1329,7 +1329,7 @@ async function ics(it){
  try{await dl.save({filename:'쿠폰_'+it.data.expires+'.ics',data:txt});toast('받은 파일을 열면 캘린더에 추가돼요')}catch(e){dlErr(e)}
 }
 async function csv(kind){
- const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';let rows;
+ const q=v=>{let t=String(v??'');if(typeof v==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};let rows;
  if(kind==='ledger')rows=[['날짜','가게','분류','금액','메모','품목']].concat(S.items.filter(i=>i.cat==='receipt').sort((a,b)=>rDate(a).localeCompare(rDate(b))).map(i=>[rDate(i),i.data.store,i.data.category||'기타',+i.data.total||0,i.label,(Array.isArray(i.data.items)?i.data.items:[]).map(x=>x.name+' '+(x.price||0)).join(' / ')]));
  else rows=[['날짜','음식','칼로리','탄수화물','단백질','지방']].concat(S.items.filter(i=>i.cat==='food'&&act(i)).sort((a,b)=>a.created-b.created).map(i=>[ymd(i.created),(i.data.items||[]).map(x=>x.name).join(' ')||i.label,i.data.kcal,i.data.carb,i.data.protein,i.data.fat]));
  if(rows.length<2){toast('내려받을 기록이 아직 없어요');return}
