@@ -578,7 +578,18 @@ async function aiFlow(){
  }finally{$('#vf').classList.remove('busy')}
 }
 $('#shoot').onchange=e=>{const f=e.target.files[0];e.target.value='';onFile(f)};
-$('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length>1&&mode==='ai')batch(fs);else onFile(fs[0])};
+$('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length>1)chooseMulti(fs);else onFile(fs[0])};
+let MULTI=null;
+function chooseMulti(fs){
+ MULTI=fs;cur=null;$('#hint').hidden=true;const n=Math.min(fs.length,20),d=CFG().tempDays;
+ sheet(`<div class="what">사진 ${fs.length}장을 골랐어요</div><div class="ask">어떻게 정리할까요?${fs.length>20?' 한 번에 20장까지만 해요.':''}</div><div class="row">${ai&&mode==='ai'?'<button type="button" class="yes" data-mall="ai">AI로 하나씩 분류</button>':''}<button type="button"${ai&&mode==='ai'?'':' class="yes"'} data-mall="temp">모두 임시 ${d}일</button><button type="button" data-cancel>취소</button></div>`);
+}
+async function allTemp(files){
+ files=files.slice(0,20);const d=CFG().tempDays;let ok=0,bad=0;
+ sheet(`<div class="what">임시함에 넣는 중</div><div class="ask">${files.length}장</div>`);
+ for(const f of files){try{const thumb=await shrink(f,200,true,.7);makeItem('temp',{category:'temp',label:'임시 사진',temp:{days:d}},thumb,f);ok++}catch(e){bad++}}
+ resetVF();render();toast(`${ok}장을 임시함에 넣었어요. ${d}일 뒤 정리돼요${bad?` · ${bad}장은 열 수 없었어요`:''}`);
+}
 $('#tshoot').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const thumb=await shrink(f,200,true,.7);cur={thumb,file:f,ai:{category:'temp',label:'임시 사진',temp:{days:CFG().tempDays}}};accept('temp')}
@@ -622,6 +633,7 @@ $('#sheet').onclick=e=>{
  if(e.target.closest('a[data-gcal]')&&cur&&cur.ai){setTimeout(()=>{if(cur)accept('event')},0);return}
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-stop')){batchStop=true;return}
+ const ma=b.dataset.mall;if(ma){const fs=MULTI;MULTI=null;if(!fs)return;if(ma==='ai')batch(fs);else allTemp(fs);return}
  if(b.hasAttribute('data-cancel')){resetVF();return}
  if(b.hasAttribute('data-mic')){micClick();return}
  if(!cur)return;
@@ -1190,7 +1202,7 @@ $('#panel').onchange=e=>{if(e.target.id==='goal'){CFG().goal=Math.max(0,Math.rou
 const go=cam=>{(cam?$('#camSec'):$('#orgSec')).scrollIntoView({behavior:'smooth',block:'start'})};
 $('#navCam').onclick=()=>go(true);$('#navOrg').onclick=()=>go(false);
 try{new IntersectionObserver(es=>{for(const e of es){const on=e.isIntersecting;$('#navCam').setAttribute('aria-current',on);$('#navOrg').setAttribute('aria-current',!on)}},{threshold:.6}).observe($('#camSec'))}catch(e){}
-function seg(){$('#seg').innerHTML='임시 촬영 보관 '+[1,7,30].map(n=>`<button type="button" data-days="${n}" aria-pressed="${CFG().tempDays===n}">${n}일</button>`).join('')}
+function seg(){$('#seg').innerHTML='임시 촬영 보관 '+[1,3,7,30].map(n=>`<button type="button" data-days="${n}" aria-pressed="${CFG().tempDays===n}">${n}일</button>`).join('')}
 $('#seg').onclick=e=>{const b=e.target.closest('[data-days]');if(!b)return;CFG().tempDays=+b.dataset.days;saveCfg();seg()};
 seg();
 $('#panel').onclick=async e=>{
