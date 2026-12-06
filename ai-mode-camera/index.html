@@ -123,6 +123,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .total b{font-size:24px;color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(92vw,480px);opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}
+.toast.act{pointer-events:auto}.toast .undo{margin-left:8px;background:none;border:0;color:var(--bg);font:inherit;font-weight:700;text-decoration:underline;padding:4px;cursor:pointer}
 .it img{cursor:zoom-in}
 .viewer{position:fixed;inset:0;background:rgba(10,10,12,.94);display:none;z-index:20;padding:56px 12px 84px}
 .viewer.on{display:block}
@@ -320,7 +321,10 @@ const pad=n=>String(n).padStart(2,'0');
 const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const md=t=>{const d=new Date(t);return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+'일월화수목금토'[d.getDay()]+')'};
 const won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
-function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2800)}
+function toast(t,undo){const e=$('#toast');e.textContent=t;toast.u=undo||null;
+ if(undo){const b=document.createElement('button');b.type='button';b.className='undo';b.textContent='되돌리기';e.append(' ',b)}
+ e.classList.toggle('act',!!undo);e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>{e.classList.remove('on','act');toast.u=null},undo?5000:2800)}
+$('#toast').onclick=e=>{if(!e.target.closest('.undo')||!toast.u)return;const f=toast.u;toast.u=null;$('#toast').classList.remove('on','act');f()};
 
 /* ---------- 원본 사진: 이 기기의 IndexedDB ---------- */
 const MEM={};let idbP=null;
@@ -1231,10 +1235,11 @@ $('#panel').onclick=async e=>{
  if(a==='say'){const d=it.data||{};say(it.cat==='translate'?d.translated:it.cat==='ask'?d.a:d.text);return}
  if(a==='vcopy'){const d=it.data||{};copyText([d.name,d.company,d.phone,d.email].filter(Boolean).join('\n'),'연락처를 복사했어요');return}
  if(a==='purge'){removeItem(it);toast('완전히 삭제했어요');render();return}
- if(a==='out'){it.status='trash';it.trashed=now();toast('출차 완료! '+elapsed(it).replace('째 주차 중','')+' 주차했어요')}
+ const back=()=>{it.status='active';delete it.trashed;persist(it);render();toast('되돌렸어요')};
+ if(a==='out'){it.status='trash';it.trashed=now();toast('출차 완료! '+elapsed(it).replace('째 주차 중','')+' 주차했어요',back)}
  if(a==='ext'&&it.expires){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY));applyRule(it)}else it.expires=ne;toast('하루 더 보관해요 · D-'+Math.ceil((it.expires-now())/DAY))}
  if(a==='pin'){it.pinned=!it.pinned;toast(it.pinned?'고정했어요. 자동으로 지우지 않아요':'고정을 풀었어요')}
- if(a==='del'){it.status='trash';it.trashed=now();toast('휴지통으로 옮겼어요')}
+ if(a==='del'){it.status='trash';it.trashed=now();toast('휴지통으로 옮겼어요',back)}
  if(a==='restore'){it.status='active';it.pinned=true;toast('복구했어요. 다시 지워지지 않게 고정해 뒀어요')}
  persist(it);render();
 };
