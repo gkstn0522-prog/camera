@@ -257,6 +257,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
   <div id="panel" style="margin-top:12px"></div>
   <details class="tools">
     <summary>설정 · 백업</summary>
+    <div class="r" id="stUse" style="color:var(--mute);font-size:14px"></div>
     <label class="r"><input type="checkbox" id="useGps"> 사진 속 위치 정보(GPS)로 장소 찾기</label>
     <label class="r" id="arRow" hidden><input type="checkbox" id="autoRead"> 물어보기 답변을 자동으로 읽어주기</label>
     <div class="r"><button type="button" id="bkOut">기록 백업 받기</button><label class="btn" id="bkInL">백업에서 복원<input type="file" accept="application/json,.json" id="bkIn" hidden></label><span>기록과 미리보기 사진이 담겨요. 원본 사진은 '폰에 저장'으로 따로 받아 주세요.</span></div>
@@ -1379,6 +1380,10 @@ async function openCode(it){await openViewer(it.id);$('#viewer').classList.add('
 $('#vSave').onclick=()=>{if(viewing)saveToPhone(viewing)};
 
 /* ---------- 설정: 개인정보 안내 · 위치 · 시연 모드 ---------- */
+async function storeLine(){const el=$('#stUse');if(!el)return;const n=S.items.length,tr=S.items.filter(i=>i.status==='trash').length;let t=`기록 ${n}개 (휴지통 ${tr}개)`;
+ try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();const mb=v=>v>=1073741824?(v/1073741824).toFixed(1)+'GB':(v/1048576).toFixed(v<10485760?1:0)+'MB';if(e.usage!=null)t+=` · 이 기기 사진 저장 ${mb(e.usage)}`+(e.quota?` / 여유 ${mb(Math.max(0,e.quota-e.usage))}`:'')}}catch(e){}
+ el.textContent=t}
+document.querySelector('.tools').addEventListener('toggle',e=>{if(e.target.open)storeLine()});
 function drawSettings(){
  $('#privacy').hidden=!!CFG().privacyOK;
  $('#useGps').checked=!CFG().noGps;
