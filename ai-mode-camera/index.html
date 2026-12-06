@@ -1373,6 +1373,9 @@ function vStep(d){if(!viewing||!$('#vCode').hidden)return;const ids=[...document
  v.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});
  v.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)vStep(dx<0?1:-1)},{passive:true})}
 document.addEventListener('keydown',e=>{if(!$('#viewer').classList.contains('on'))return;if(e.key==='ArrowRight')vStep(1);if(e.key==='ArrowLeft')vStep(-1)});
+document.addEventListener('keydown',e=>{const tg=e.target,typing=tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable);
+ if(e.key==='/'&&!typing&&!document.querySelector('#viewer.on,#modal.on,#sheet.on')){e.preventDefault();$('#q').focus();return}
+ if(e.key==='Escape'&&tg&&tg.id==='q'){if(tg.value){tg.value='';Q='';$('#panel').innerHTML=panel()}else tg.blur();return}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
  if($('#viewer').classList.contains('on')){$('#vClose').click();return}
  if($('#modal').classList.contains('on')){closeModal();return}
