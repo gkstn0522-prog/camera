@@ -92,7 +92,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
   <div class="bar">
     <label class="side">앨범 · 여러 장<input type="file" accept="image/*" multiple id="pick"></label>
     <label class="shutter" aria-label="사진 찍기"><input type="file" accept="image/*" capture="environment" id="shoot"></label>
-    <label class="side">임시 촬영<input type="file" accept="image/*" capture="environment" id="tshoot"></label>
+    <label class="side"><span id="tsLab">임시 촬영</span><input type="file" accept="image/*" capture="environment" id="tshoot"></label>
   </div>
   <div class="seg" id="seg" role="group" aria-label="임시 촬영 보관 기간">임시 촬영 보관</div>
   <div class="ai-state" id="aiState">AI 연결 확인 중…</div>
@@ -123,6 +123,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .total b{font-size:24px;color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(92vw,480px);opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}
+.tdays{display:block;font-size:11px;opacity:.7;line-height:1.2;margin-top:1px}
 .toast.act{pointer-events:auto;display:flex;align-items:center;gap:4px;width:max-content}.toast .undo{margin-left:8px;background:none;border:0;color:var(--bg);font:inherit;font-weight:700;text-decoration:underline;padding:4px;cursor:pointer}
 .it img{cursor:zoom-in}
 .viewer{position:fixed;inset:0;background:rgba(10,10,12,.94);display:none;z-index:20;padding:56px 12px 84px}
@@ -1228,7 +1229,7 @@ $('#panel').onchange=e=>{if(e.target.id==='goal'){CFG().goal=Math.max(0,Math.rou
 const go=cam=>{(cam?$('#camSec'):$('#orgSec')).scrollIntoView({behavior:'smooth',block:'start'})};
 $('#navCam').onclick=()=>go(true);$('#navOrg').onclick=()=>go(false);
 try{new IntersectionObserver(es=>{for(const e of es){const on=e.isIntersecting;$('#navCam').setAttribute('aria-current',on);$('#navOrg').setAttribute('aria-current',!on)}},{threshold:.6}).observe($('#camSec'))}catch(e){}
-function seg(){$('#seg').innerHTML='임시 촬영 보관 '+[1,3,7,30].map(n=>`<button type="button" data-days="${n}" aria-pressed="${CFG().tempDays===n}">${n}일</button>`).join('')}
+function seg(){const tl=$('#tsLab');if(tl)tl.innerHTML='임시 촬영<small class="tdays">'+(+CFG().tempDays||7)+'일 뒤 정리</small>';$('#seg').innerHTML='임시 촬영 보관 '+[1,3,7,30].map(n=>`<button type="button" data-days="${n}" aria-pressed="${CFG().tempDays===n}">${n}일</button>`).join('')}
 $('#seg').onclick=e=>{const b=e.target.closest('[data-days]');if(!b)return;CFG().tempDays=+b.dataset.days;saveCfg();seg()};
 seg();
 $('#panel').onclick=async e=>{
