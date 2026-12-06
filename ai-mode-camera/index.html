@@ -378,7 +378,7 @@ function removeItem(it){S.items=S.items.filter(i=>i!==it);saveLocal();delImg(it.
   col.onSnapshot(snap=>{
    const all=snap.docs.map(d=>Object.assign(JSON.parse(JSON.stringify(d.data())),{id:d.id}));
    const c=all.find(i=>i._cfg);if(c&&!cfgT){const o=Object.assign({},c);delete o._cfg;delete o.id;S.cfg=Object.assign({goal:2000,tempDays:7},o);seg();useLine();drawSettings();const tt=$('#tto');if(tt)tt.value=TO();const ar=$('#autoRead');if(ar)ar.checked=!!S.cfg.autoRead}
-   const cloud=all.filter(i=>!i._cfg&&i.cat&&!deleting.has(i.id));
+   const cloud=all.filter(i=>!i._cfg&&i.cat&&!deleting.has(i.id)).map(fixItem);
    const ids=new Set(cloud.map(i=>i.id));
    const mine=S.items.filter(i=>i._local||pending.has(i.id));
    const mineIds=new Set(mine.map(i=>i.id));
@@ -427,6 +427,9 @@ const FIELDS={
 };
 const TABS=[['temp','임시함'],['diet','식단'],['ledger','가계부'],['places','내 장소'],['contacts','연락처'],['notes','노트'],['gallery','갤러리'],['dex','도감'],['report','이번 주'],['trash','휴지통']];
 const NOTE_CATS=['document','translate','ask'];
+/* 모르는 종류의 기록(예전 버전·다른 기기)이 있어도 화면 전체가 멈추지 않게 일반 사진으로 보여줘요 */
+function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i&&(!i.data||typeof i.data!=='object'))i.data={};return i}
+S.items=S.items.filter(i=>i&&typeof i==='object'&&i.id).map(fixItem);
 const GO={food:'diet',receipt:'ledger',parking:'temp',card:'contacts',coupon:'temp',event:'temp',place:'places',species:'dex',document:'notes',memory:'gallery',temp:'temp',translate:'notes',ask:'notes'};
 let tab='temp',cur=null,ai=null,dl=null,tts=null,dict=null,mode='ai';
 
