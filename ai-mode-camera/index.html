@@ -1207,7 +1207,8 @@ function panel(){
  if(tab==='places')return list(I.filter(i=>act(i)&&i.cat==='place'),'맛있게 먹은 곳, 다시 가고 싶은 곳을 찍고 "이 장소 저장"을 누르면 여기에 모여요');
  if(tab==='dex'){const l=I.filter(i=>act(i)&&i.cat==='species');const g={};for(const i of l)g[i.data.group||'기타']=(g[i.data.group||'기타']||0)+1;return (l.length?`<div class="total"><span>${Object.entries(g).map(([k,v])=>esc(k)+' '+v).join(' · ')}</span><b class="num">${l.length}종</b></div>`:'')+list(l,'꽃, 나무, 동물을 찍고 "도감에 저장"을 누르면 나만의 도감이 만들어져요')}
  if(tab==='gallery')return list(I.filter(i=>act(i)&&i.cat==='memory'),'추억 사진은 "폰 갤러리에 저장"으로 폰에도 내려받을 수 있어요');
- return list(I.filter(i=>i.status==='trash'),'목적이 끝난 사진이 여기로 와요. 30일 동안 복구할 수 있어요');
+ const tl=I.filter(i=>i.status==='trash');
+ return (tl.length?`<div class="total"><span>휴지통 <b class="num">${tl.length}장</b></span><button type="button" data-empty>휴지통 비우기</button></div>`:'')+list(tl,'목적이 끝난 사진이 여기로 와요. 30일 동안 복구할 수 있어요');
 }
 function render(){
  const I=S.items;
@@ -1232,6 +1233,8 @@ $('#seg').onclick=e=>{const b=e.target.closest('[data-days]');if(!b)return;CFG()
 seg();
 $('#panel').onclick=async e=>{
  const cp=e.target.closest('[data-copy]');if(cp){try{await navigator.clipboard.writeText(cp.dataset.copy);toast('복사했어요: '+cp.dataset.copy)}catch(x){toast('복사가 막혀 있어요. 길게 눌러 복사해 주세요')}return}
+ const em=e.target.closest('[data-empty]');if(em){if(!em.dataset.armed){em.dataset.armed='1';em.textContent='한 번 더 누르면 완전 삭제';setTimeout(()=>{if(em.isConnected){delete em.dataset.armed;em.textContent='휴지통 비우기'}},3000);return}
+  const l=S.items.filter(i=>i.status==='trash');for(const it of l)removeItem(it);render();toast(l.length+'장을 완전히 삭제했어요');return}
  if(e.target.closest('[data-extall]')){const l=S.items.filter(i=>act(i)&&i.expires&&!i.pinned&&i.expires-now()<=DAY);for(const it of l){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY));applyRule(it)}else it.expires=ne;persist(it)}render();toast(l.length+'장을 하루 더 보관해요');return}
  const cs=e.target.closest('[data-csv]');if(cs){csv(cs.dataset.csv);return}
  const mv=e.target.closest('[data-ym]');if(mv){LYM=shiftYM(LYM||curYM(),+mv.dataset.ym);render();return}
