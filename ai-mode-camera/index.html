@@ -1104,13 +1104,13 @@ async function batch(files){
 /* ---------- 수명 규칙 (실제 날짜) ---------- */
 const warned=new Set();
 function tick(){
- const t=now();let moved=0;
+ const t=now();let moved=0;const mv=[];
  for(const it of [...S.items]){
-  if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){it.status='trash';it.trashed=t;persist(it);moved++}
+  if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){it.status='trash';it.trashed=t;persist(it);moved++;mv.push(it)}
   else if(it.status==='trash'&&it.trashed+30*DAY<=t)removeItem(it);
   else if(it.status==='active'&&it.cat==='coupon'&&it.data.expires&&it.expires-t<=DAY&&it.expires>t&&!warned.has(it.id)){warned.add(it.id);toast(`${it.label}: 유효기간이 내일까지예요`)}
  }
- if(moved)toast(`목적이 끝난 사진 ${moved}장을 휴지통으로 옮겼어요`);
+ if(moved)toast(`목적이 끝난 사진 ${moved}장을 휴지통으로 옮겼어요`,()=>{const n=now();for(const it of mv){if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
  return moved;
 }
 
@@ -1236,7 +1236,7 @@ $('#panel').onclick=async e=>{
  const cp=e.target.closest('[data-copy]');if(cp){try{await navigator.clipboard.writeText(cp.dataset.copy);toast('복사했어요: '+cp.dataset.copy)}catch(x){toast('복사가 막혀 있어요. 길게 눌러 복사해 주세요')}return}
  const em=e.target.closest('[data-empty]');if(em){if(!em.dataset.armed){em.dataset.armed='1';em.textContent='한 번 더 누르면 완전 삭제';setTimeout(()=>{if(em.isConnected){delete em.dataset.armed;em.textContent='휴지통 비우기'}},3000);return}
   const l=S.items.filter(i=>i.status==='trash');for(const it of l)removeItem(it);render();toast(l.length+'장을 완전히 삭제했어요');return}
- if(e.target.closest('[data-extall]')){const l=S.items.filter(i=>act(i)&&i.expires&&!i.pinned&&i.expires-now()<=DAY);for(const it of l){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY));applyRule(it)}else it.expires=ne;persist(it)}render();toast(l.length+'장을 하루 더 보관해요');return}
+ if(e.target.closest('[data-extall]')){const l=S.items.filter(i=>act(i)&&i.expires&&!i.pinned&&i.expires-now()<=DAY);for(const it of l){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast(l.length+'장을 하루 더 보관해요');return}
  const cs=e.target.closest('[data-csv]');if(cs){csv(cs.dataset.csv);return}
  const mv=e.target.closest('[data-ym]');if(mv){LYM=shiftYM(LYM||curYM(),+mv.dataset.ym);render();return}
  const v=e.target.closest('[data-view]');if(v){openViewer(v.dataset.view);return}
@@ -1258,7 +1258,7 @@ $('#panel').onclick=async e=>{
  if(a==='purge'){removeItem(it);toast('완전히 삭제했어요');render();return}
  const back=()=>{it.status='active';delete it.trashed;persist(it);render();toast('되돌렸어요')};
  if(a==='out'){it.status='trash';it.trashed=now();toast('출차 완료! '+elapsed(it).replace('째 주차 중','')+' 주차했어요',back)}
- if(a==='ext'&&it.expires){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY));applyRule(it)}else it.expires=ne;toast('하루 더 보관해요 · D-'+Math.ceil((it.expires-now())/DAY))}
+ if(a==='ext'&&it.expires){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;toast('하루 더 보관해요 · D-'+Math.ceil((it.expires-now())/DAY))}
  if(a==='pin'){it.pinned=!it.pinned;toast(it.pinned?'고정했어요. 자동으로 지우지 않아요':'고정을 풀었어요')}
  if(a==='del'){it.status='trash';it.trashed=now();toast('휴지통으로 옮겼어요',back)}
  if(a==='restore'){it.status='active';it.pinned=true;toast('복구했어요. 다시 지워지지 않게 고정해 뒀어요')}
