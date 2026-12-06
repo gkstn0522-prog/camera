@@ -1121,7 +1121,7 @@ function life(it){
 }
 function elapsed(it){const m=Math.max(0,Math.floor((now()-it.created)/6e4));const h=Math.floor(m/60);return (h?h+'시간 ':'')+(m%60)+'분째 주차 중'}
 function acts(it){
- const B=(a,t)=>`<button type="button" data-act="${a}" data-id="${it.id}">${t}</button>`;
+ const B=(a,t)=>`<button type="button" data-act="${a}" data-id="${esc(it.id)}">${t}</button>`;
  if(it.status==='trash')return B('restore','복구')+B('purge','완전 삭제');
  let a='';
  if(it.cat==='parking')a+=B('out','출차 완료');
@@ -1158,7 +1158,7 @@ function body(i){
  if(i.cat==='ask')return `<div class="kv"><span>Q.</span> ${esc(d.q||'')}</div><div class="kv" style="white-space:pre-wrap">${esc(clip(d.a,400))}</div>`;
  return '';
 }
-const card=it=>`<article class="it"><img src="${esc(it.thumb)}" alt="${esc(it.label)} 크게 보기" data-view="${it.id}"><div><h3>${esc(it.label)}</h3><div class="meta">${CAT[it.cat].name} · ${md(it.created)}</div>${body(it)}${life(it)}<div class="acts">${acts(it)}</div></div></article>`;
+const card=it=>`<article class="it"><img src="${esc(it.thumb)}" alt="${esc(it.label)} 크게 보기" data-view="${esc(it.id)}"><div><h3>${esc(it.label)}</h3><div class="meta">${CAT[it.cat].name} · ${md(it.created)}</div>${body(it)}${life(it)}<div class="acts">${acts(it)}</div></div></article>`;
 const clip=(t,n)=>{t=String(t||'');return t.length>n?t.slice(0,n)+'…':t};
 const empty=t=>`<div class="empty">${t}</div>`;
 const list=(l,msg)=>l.length?`<div class="list">${l.map(card).join('')}</div>`:empty(msg);
@@ -1380,8 +1380,8 @@ $('#bkIn').onchange=async e=>{
  let b;try{b=JSON.parse(await f.text())}catch(x){toast('백업 파일을 읽지 못했어요');return}
  if(!b||b.app!=='allinone-ai-camera'||!Array.isArray(b.items)){toast('이 앱의 백업 파일이 아니에요');return}
  const have=new Set(S.items.map(i=>i.id));let n=0;
- for(const it of b.items){if(!it||typeof it.id!=='string'||!CAT[it.cat]||have.has(it.id))continue;persist(it);n++}
- if(b.cfg&&typeof b.cfg==='object'){for(const k of ['goal','tempDays','autoRead','noGps'])if(k in b.cfg)CFG()[k]=b.cfg[k];CFG().privacyOK=true;saveCfg();seg();drawSettings()}
+ for(const it of b.items){if(!it||typeof it.id!=='string'||!/^[\w-]{1,64}$/.test(it.id)||!CAT[it.cat]||have.has(it.id))continue;if(typeof it.thumb!=='string'||!/^data:image\//.test(it.thumb))delete it.thumb;if(!it.data||typeof it.data!=='object')it.data={};it.label=String(it.label||CAT[it.cat].name).slice(0,40);persist(it);n++}
+ if(b.cfg&&typeof b.cfg==='object'){const c=b.cfg,C=CFG();if(Number.isFinite(+c.goal)&&+c.goal>0)C.goal=Math.min(10000,Math.round(+c.goal));if([1,3,7,30].includes(+c.tempDays))C.tempDays=+c.tempDays;for(const k of ['autoRead','noGps'])if(k in c)C[k]=!!c[k];CFG().privacyOK=true;saveCfg();seg();drawSettings()}
  tick();render();toast(n?`기록 ${n}개를 복원했어요`:'새로 복원할 기록이 없어요 (이미 있는 기록은 건너뛰어요)');
 };
 
