@@ -1358,13 +1358,19 @@ async function csv(kind){
 /* ---------- 크게 보기 ---------- */
 let viewing=null,vUrl=null;
 async function openViewer(id){
- viewing=S.items.find(i=>i.id===id);if(!viewing)return;
+ viewing=S.items.find(i=>i.id===id);if(!viewing)return;$('#viewer').dataset.id=id;
  $('#viewer').classList.remove('white');$('#vCode').hidden=true;
  const b=await imgBlob(id);if(vUrl)URL.revokeObjectURL(vUrl);vUrl=b?URL.createObjectURL(b):null;
  $('#vImg').src=vUrl||viewing.thumb;$('#viewer').classList.add('on');
  if(!b)toast('원본 사진은 찍은 기기에만 있어요');
 }
 $('#vClose').onclick=()=>{$('#viewer').classList.remove('on','white');$('#vCode').hidden=true;viewing=null};
+/* 크게 보기에서 옆으로 넘기기: 지금 보이는 탭의 순서대로 */
+function vStep(d){if(!viewing||!$('#vCode').hidden)return;const ids=[...document.querySelectorAll('#panel [data-view]')].map(e=>e.dataset.view);const i=ids.indexOf(viewing.id);const n=ids[i+d];if(i<0||!n)return;openViewer(n)}
+{let x0=null,y0=0;const v=$('#viewer');
+ v.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});
+ v.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)vStep(dx<0?1:-1)},{passive:true})}
+document.addEventListener('keydown',e=>{if(!$('#viewer').classList.contains('on'))return;if(e.key==='ArrowRight')vStep(1);if(e.key==='ArrowLeft')vStep(-1)});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
  if($('#viewer').classList.contains('on')){$('#vClose').click();return}
  if($('#modal').classList.contains('on')){closeModal();return}
