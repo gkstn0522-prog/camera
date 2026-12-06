@@ -1133,6 +1133,7 @@ function acts(it){
  if(PLACE_FROM.includes(it.cat))a+=B('toplace','장소 저장');
  if(ai)a+=B('askit','물어보기');
  a+=B('edit','수정');
+ if(it.expires&&!it.pinned)a+=B('ext','하루 더');
  if(it.expires)a+=B('pin',it.pinned?'고정 해제':'고정');
  if(dl)a+=B('save','폰에 저장');
  return a+B('del','지우기');
@@ -1231,6 +1232,7 @@ $('#panel').onclick=async e=>{
  if(a==='vcopy'){const d=it.data||{};copyText([d.name,d.company,d.phone,d.email].filter(Boolean).join('\n'),'연락처를 복사했어요');return}
  if(a==='purge'){removeItem(it);toast('완전히 삭제했어요');render();return}
  if(a==='out'){it.status='trash';it.trashed=now();toast('출차 완료! '+elapsed(it).replace('째 주차 중','')+' 주차했어요')}
+ if(a==='ext'&&it.expires){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY));applyRule(it)}else it.expires=ne;toast('하루 더 보관해요 · D-'+Math.ceil((it.expires-now())/DAY))}
  if(a==='pin'){it.pinned=!it.pinned;toast(it.pinned?'고정했어요. 자동으로 지우지 않아요':'고정을 풀었어요')}
  if(a==='del'){it.status='trash';it.trashed=now();toast('휴지통으로 옮겼어요')}
  if(a==='restore'){it.status='active';it.pinned=true;toast('복구했어요. 다시 지워지지 않게 고정해 뒀어요')}
