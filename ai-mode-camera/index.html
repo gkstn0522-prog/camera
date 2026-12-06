@@ -1130,7 +1130,8 @@ function life(it){
  if(!it.expires)return `<div class="life keep">계속 보관</div>`;
  if(it.pinned)return `<div class="life keep">고정됨 · 자동 정리 안 함</div>`;
  const d=Math.ceil((it.expires-now())/DAY);
- return `<div class="life ${d<=1?'soon':''}">${d<=0?'오늘':'D-'+d} 정리 · ${esc(it.rule)}</div>`;
+ const ms=it.expires-now(),h=Math.ceil(ms/36e5);
+ return `<div class="life ${d<=1?'soon':''}">${ms<=0?'곧 정리':ms<DAY?(h<=1?'1시간 안에 정리':h+'시간 뒤 정리'):'D-'+d+' 정리'} · ${esc(it.rule)}</div>`;
 }
 function elapsed(it){const m=Math.max(0,Math.floor((now()-it.created)/6e4));const h=Math.floor(m/60);return (h?h+'시간 ':'')+(m%60)+'분째 주차 중'}
 function acts(it){
