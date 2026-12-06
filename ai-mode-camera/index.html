@@ -1183,7 +1183,8 @@ let Q='';
 function panel(){
  const I=S.items;
  if(Q){const q=Q.toLowerCase();const l=I.filter(i=>(i.label+' '+CAT[i.cat].name+' '+JSON.stringify(i.data||{})).toLowerCase().includes(q));return `<div class="total"><span>"${esc(Q)}" 검색 결과</span><b class="num">${l.length}건</b></div>`+list(l,'찾는 기록이 없어요')}
- if(tab==='temp')return list(I.filter(i=>act(i)&&i.expires),'임시 촬영으로 찍은 사진과 주차·영수증·명함·쿠폰 사진이 남은 기간과 함께 여기에 모여요');
+ if(tab==='temp'){const l=I.filter(i=>act(i)&&i.expires).sort((a,b)=>(a.pinned-b.pinned)||(a.expires-b.expires));const soon=l.filter(i=>!i.pinned&&i.expires-now()<=DAY);
+  return (soon.length?`<div class="total"><span>내일까지 정리될 사진 <b class="num">${soon.length}장</b></span><button type="button" data-extall>모두 하루 더</button></div>`:'')+list(l,'임시 촬영으로 찍은 사진과 주차·영수증·명함·쿠폰 사진이 남은 기간과 함께 여기에 모여요')}
  if(tab==='diet'){const l=I.filter(i=>i.cat==='food'&&act(i));return dietSum(l)+list(l,'음식을 찍으면 칼로리와 영양소가 기록돼요')}
  if(tab==='ledger'){const l=I.filter(i=>i.cat==='receipt').sort((a,b)=>rDate(b).localeCompare(rDate(a)));return ledgerSum(l)+list(l.filter(i=>rDate(i).slice(0,7)===(LYM||curYM())),'이 달에는 기록이 없어요. 영수증을 찍으면 금액·가게·날짜가 들어와요. 사진이 정리돼도 기록은 남아요')}
  if(tab==='contacts')return list(I.filter(i=>i.cat==='card'),'명함을 찍으면 연락처가 저장되고 사진은 다음 날 정리돼요');
@@ -1217,6 +1218,7 @@ $('#seg').onclick=e=>{const b=e.target.closest('[data-days]');if(!b)return;CFG()
 seg();
 $('#panel').onclick=async e=>{
  const cp=e.target.closest('[data-copy]');if(cp){try{await navigator.clipboard.writeText(cp.dataset.copy);toast('복사했어요: '+cp.dataset.copy)}catch(x){toast('복사가 막혀 있어요. 길게 눌러 복사해 주세요')}return}
+ if(e.target.closest('[data-extall]')){const l=S.items.filter(i=>act(i)&&i.expires&&!i.pinned&&i.expires-now()<=DAY);for(const it of l){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY));applyRule(it)}else it.expires=ne;persist(it)}render();toast(l.length+'장을 하루 더 보관해요');return}
  const cs=e.target.closest('[data-csv]');if(cs){csv(cs.dataset.csv);return}
  const mv=e.target.closest('[data-ym]');if(mv){LYM=shiftYM(LYM||curYM(),+mv.dataset.ym);render();return}
  const v=e.target.closest('[data-view]');if(v){openViewer(v.dataset.view);return}
