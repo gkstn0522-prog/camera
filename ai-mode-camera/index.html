@@ -1346,6 +1346,10 @@ async function openViewer(id){
  if(!b)toast('원본 사진은 찍은 기기에만 있어요');
 }
 $('#vClose').onclick=()=>{$('#viewer').classList.remove('on','white');$('#vCode').hidden=true;viewing=null};
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
+ if($('#viewer').classList.contains('on')){$('#vClose').click();return}
+ if($('#modal').classList.contains('on')){closeModal();return}
+ if($('#sheet').classList.contains('on')&&!$('#vf').classList.contains('busy'))resetVF()});
 async function openCode(it){await openViewer(it.id);$('#viewer').classList.add('white');const c=$('#vCode');c.textContent=it.data.code||'';c.hidden=!it.data.code;toast('화면 밝기를 최대로 올리면 잘 읽혀요')}
 $('#vSave').onclick=()=>{if(viewing)saveToPhone(viewing)};
 
