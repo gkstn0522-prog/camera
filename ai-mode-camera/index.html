@@ -124,6 +124,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(92vw,480px);opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}
 .tdays{display:block;font-size:11px;opacity:.7;line-height:1.2;margin-top:1px}
+.meta .loc{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .toast.act{pointer-events:auto;display:flex;align-items:center;gap:4px;width:max-content}.toast .undo{margin-left:8px;background:none;border:0;color:var(--bg);font:inherit;font-weight:700;text-decoration:underline;padding:4px;cursor:pointer}
 .it img{cursor:zoom-in}
 .viewer{position:fixed;inset:0;background:rgba(10,10,12,.94);display:none;z-index:20;padding:56px 12px 84px}
@@ -259,6 +260,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
     <summary>설정 · 백업</summary>
     <div class="r" id="stUse" style="color:var(--mute);font-size:14px"></div>
     <label class="r"><input type="checkbox" id="useGps"> 사진 속 위치 정보(GPS)로 장소 찾기</label>
+    <label class="r"><input type="checkbox" id="autoLoc"> 찍을 때 지금 위치도 함께 저장 <small style="color:var(--mute)">(앱 안 셔터·임시 촬영만)</small></label>
     <label class="r" id="arRow" hidden><input type="checkbox" id="autoRead"> 물어보기 답변을 자동으로 읽어주기</label>
     <div class="r"><button type="button" id="bkOut">기록 백업 받기</button><label class="btn" id="bkInL">백업에서 복원<input type="file" accept="application/json,.json" id="bkIn" hidden></label><span>기록과 미리보기 사진이 담겨요. 원본 사진은 '폰에 저장'으로 따로 받아 주세요.</span></div>
     <label class="r"><input type="checkbox" id="demoOn"> 시연 모드 (예시 사진 · 시계 앞당기기)</label>
@@ -430,7 +432,13 @@ const FIELDS={
 const TABS=[['temp','임시함'],['diet','식단'],['ledger','가계부'],['places','내 장소'],['contacts','연락처'],['notes','노트'],['gallery','갤러리'],['dex','도감'],['report','이번 주'],['trash','휴지통']];
 const NOTE_CATS=['document','translate','ask'];
 /* 모르는 종류의 기록(예전 버전·다른 기기)이 있어도 화면 전체가 멈추지 않게 일반 사진으로 보여줘요 */
-function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i&&(!i.data||typeof i.data!=='object'))i.data={};return i}
+function okLoc(g){return g&&typeof g==='object'&&Number.isFinite(+g.lat)&&Number.isFinite(+g.lng)&&Math.abs(g.lat)<=90&&Math.abs(g.lng)<=180&&!(+g.lat===0&&+g.lng===0)}
+function cleanLoc(g){return okLoc(g)?{lat:Math.round(+g.lat*1e5)/1e5,lng:Math.round(+g.lng*1e5)/1e5}:null}
+function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i&&(!i.data||typeof i.data!=='object'))i.data={};if(i&&'loc' in i){const g=cleanLoc(i.loc);if(g)i.loc=g;else delete i.loc}return i}
+/* 찍는 순간 현재 위치 (설정에서 켰을 때만) */
+function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
+ try{navigator.geolocation.getCurrentPosition(p=>r(p.coords.accuracy>2000?null:cleanLoc({lat:p.coords.latitude,lng:p.coords.longitude})),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:120000})}catch(e){r(null)}})}
+const mapUrl=g=>`https://map.kakao.com/link/map/${encodeURIComponent('찍은 곳')},${g.lat},${g.lng}`;
 S.items=S.items.filter(i=>i&&typeof i==='object'&&i.id).map(fixItem);
 const GO={food:'diet',receipt:'ledger',parking:'temp',card:'contacts',coupon:'temp',event:'temp',place:'places',species:'dex',document:'notes',memory:'gallery',temp:'temp',translate:'notes',ask:'notes'};
 let tab='temp',cur=null,ai=null,dl=null,tts=null,dict=null,mode='ai';
@@ -565,12 +573,12 @@ const blankData=k=>({category:k,confidence:1,label:CAT[k].name,[k]:k==='receipt'
 
 /* ---------- 찍기 · 한 장 ---------- */
 function resetVF(){if(dict&&dict.active())dict.stop().catch(()=>{});cur=null;sheet('');$('#prev').hidden=true;$('#hint').hidden=false;$('#vf').classList.remove('busy');tShow()}
-async function onFile(f){
+async function onFile(f,live){
  if(!f)return;
  const p=$('#prev');p.src=URL.createObjectURL(f);p.hidden=false;$('#hint').hidden=true;
  let thumb,blob;
  try{thumb=await shrink(f,200,true,.7);blob=await shrink(f,1024)}catch(e){toast('이 사진 형식은 열 수 없어요. JPG나 PNG로 해주세요');resetVF();return}
- cur={thumb,file:f,blob};tShow();
+ cur={thumb,file:f,blob,locP:live?hereNow():null};tShow();
  if(mode==='translate'){doTranslate();return}
  if(mode==='ask'){askSheet();return}
  const me=cur;readGPS(f).then(g=>{if(cur===me&&g)cur.gps=g});
@@ -591,7 +599,7 @@ async function aiFlow(){
   showPicker(e&&e.code==='rate_limited'?'AI 요청이 많아요 · 직접 골라주세요':'AI가 읽지 못했어요 · 직접 골라주세요');
  }finally{$('#vf').classList.remove('busy')}
 }
-$('#shoot').onchange=e=>{const f=e.target.files[0];e.target.value='';onFile(f)};
+$('#shoot').onchange=e=>{const f=e.target.files[0];e.target.value='';onFile(f,true)};
 $('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length>1)chooseMulti(fs);else onFile(fs[0])};
 let MULTI=null;
 function chooseMulti(fs){
@@ -606,7 +614,7 @@ async function allTemp(files){
 }
 $('#tshoot').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const thumb=await shrink(f,200,true,.7);cur={thumb,file:f,ai:{category:'temp',label:'임시 사진',temp:{days:CFG().tempDays}}};accept('temp')}
+ try{const thumb=await shrink(f,200,true,.7);cur={thumb,file:f,locP:hereNow(),ai:{category:'temp',label:'임시 사진',temp:{days:CFG().tempDays}}};accept('temp')}
  catch(x){toast('이 사진 형식은 열 수 없어요')}
 };
 
@@ -641,7 +649,7 @@ function suggest(v){
  sheet(`<div class="what">${k==='memory'?(pp?'인물 사진':'일반 사진'):esc(v.label||CAT[k].name)+' 인식'}${low?' (확신 낮음)':''}</div>
  <div class="ask">${guess}</div>${det?`<div class="what" style="margin:-4px 0 10px">${det}</div>`:''}${k==='parking'?'<input class="memo" id="pmemo" type="text" maxlength="60" placeholder="메모 (예: 3번 출구 옆)" aria-label="주차 메모">':''}
  <div class="row">${btns}${k==='event'&&gcalUrl(v.event||{})?`<a class="btn2" data-gcal href="${esc(gcalUrl(v.event))}" target="_blank" rel="noopener noreferrer">구글 캘린더</a>`:''}${k!=='temp'?`<button type="button" data-temp>임시 ${CFG().tempDays}일</button>`:''}<button type="button" data-other>다른 종류</button><button type="button" data-cancel>취소</button></div>
- <div class="ctx">${esc(ctx)}</div>${spBox(v)}${PLACE_FROM.includes(k)?`<div class="trbox">${cur&&cur.placeSaved?'<div class="what">내 장소에 저장했어요</div>':`<button type="button" data-place style="width:100%">이 장소 저장${placeFrom(v,cur&&cur.gps).name?' · '+esc(clip(placeFrom(v,cur&&cur.gps).name,20)):''}</button>`}</div>`:''}${ai&&v.product&&v.product.name?`<div class="trbox"><button type="button" class="yes" data-man style="width:100%">사용설명서 · ${esc(clip(v.product.name+(v.product.model?' '+v.product.model:''),28))}</button></div>`:''}${exBox(v)}${ai?trBox():''}`);
+ <div class="ctx">${esc(ctx)}</div>${spBox(v)}${PLACE_FROM.includes(k)?`<div class="trbox">${cur&&cur.placeSaved?'<div class="what">내 장소에 저장했어요</div>':`<button type="button" data-place style="width:100%">이 장소 저장${placeFrom(v,cur&&(cur.gps||cur.here)).name?' · '+esc(clip(placeFrom(v,cur&&(cur.gps||cur.here)).name,20)):''}</button>`}</div>`:''}${ai&&v.product&&v.product.name?`<div class="trbox"><button type="button" class="yes" data-man style="width:100%">사용설명서 · ${esc(clip(v.product.name+(v.product.model?' '+v.product.model:''),28))}</button></div>`:''}${exBox(v)}${ai?trBox():''}`);
 }
 $('#sheet').onclick=e=>{
  if(e.target.closest('a[data-gcal]')&&cur&&cur.ai){setTimeout(()=>{if(cur)accept('event')},0);return}
@@ -659,7 +667,7 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-qai')){aiFlow();return}
  if(b.hasAttribute('data-spsave')){const sp=cur.ai&&cur.ai.species;if(!sp||cur.spSaved)return;makeItem('species',{label:String(sp.name||'생물').slice(0,40),species:{group:sp.group||'',name:sp.name||'',sci:sp.sci||'',confidence:sp.confidence,others:Array.isArray(sp.others)?sp.others.slice(0,3):[],info:sp.info||''}},cur.thumb,cur.file||cur.thumb);cur.spSaved=true;suggest(cur.ai);render();toast('도감에 저장했어요');return}
  if(b.hasAttribute('data-spask')){const sp=cur.ai&&cur.ai.species||{};cur.hist=[];ask((sp.name||'이 생물')+'에 대해 자세히 알려줘. 특징, 키우는 법이나 보는 시기, 비슷한 종과 구별법');return}
- if(b.hasAttribute('data-place')){newPlace(cur.thumb,cur.file||cur.thumb,placeFrom(cur.ai,cur.gps));return}
+ if(b.hasAttribute('data-place')){newPlace(cur.thumb,cur.file||cur.thumb,placeFrom(cur.ai,cur.gps||cur.here));return}
  if(b.hasAttribute('data-man')){const pr=cur.ai&&cur.ai.product||{};cur.manualName=[pr.name,pr.model].filter(Boolean).join(' ');cur.hist=[];ask('사용설명서 요약');return}
  if(b.dataset.ex!==undefined||b.dataset.exn!==undefined){const x=(cur.ex||[])[+(b.dataset.ex??b.dataset.exn)];if(!x)return;const val=b.dataset.exn!==undefined?String(x.value).replace(/[^0-9]/g,''):String(x.value);copyText(val,'복사했어요: '+clip(val,30));return}
  if(b.hasAttribute('data-ocr')){runOCR();return}
@@ -685,6 +693,10 @@ function makeItem(k,v,thumb,file){
  if(k==='receipt'&&!it.data.date)it.data.date=ymd(it.created);
  if(k==='coupon'&&!it.data.code&&cur&&cur.bar)it.data.code=cur.bar;
  if(v.place&&v.place.name&&PLACE_FROM.includes(k))it.data._place=v.place;
+ const c=cur&&file&&cur.file===file?cur:null;
+ if(c&&c.gps&&CFG().autoLoc)it.loc=cleanLoc(c.gps)||undefined;
+ if(c&&c.locP&&!it.loc)c.locP.then(g=>{if(g&&!it.loc&&S.items.includes(it)){it.loc=g;persist(it);if(!$('#sheet').classList.contains('on'))render()}});
+ if(!it.loc)delete it.loc;
  applyRule(it);persist(it);if(file)putImg(it.id,file);return it;
 }
 function accept(k){
@@ -1173,7 +1185,7 @@ function body(i){
  if(i.cat==='ask')return `<div class="kv"><span>Q.</span> ${esc(d.q||'')}</div><div class="kv" style="white-space:pre-wrap">${esc(clip(d.a,400))}</div>`;
  return '';
 }
-const card=it=>`<article class="it"><img src="${esc(it.thumb)}" alt="${esc(it.label)} 크게 보기" data-view="${esc(it.id)}"><div><h3>${esc(it.label)}</h3><div class="meta">${CAT[it.cat].name} · ${md(it.created)}</div>${body(it)}${life(it)}<div class="acts">${acts(it)}</div></div></article>`;
+const card=it=>`<article class="it"><img src="${esc(it.thumb)}" alt="${esc(it.label)} 크게 보기" data-view="${esc(it.id)}"><div><h3>${esc(it.label)}</h3><div class="meta">${CAT[it.cat].name} · ${md(it.created)}${okLoc(it.loc)?` · <a class="loc" href="${esc(mapUrl(it.loc))}" target="_blank" rel="noopener">찍은 곳 지도</a>`:''}</div>${body(it)}${life(it)}<div class="acts">${acts(it)}</div></div></article>`;
 const clip=(t,n)=>{t=String(t||'');return t.length>n?t.slice(0,n)+'…':t};
 const empty=t=>`<div class="empty">${t}</div>`;
 const list=(l,msg)=>l.length?`<div class="list">${l.map(card).join('')}</div>`:empty(msg);
@@ -1390,13 +1402,19 @@ async function storeLine(){const el=$('#stUse');if(!el)return;const n=S.items.le
 document.querySelector('.tools').addEventListener('toggle',e=>{if(e.target.open)storeLine()});
 function drawSettings(){
  $('#privacy').hidden=!!CFG().privacyOK;
- $('#useGps').checked=!CFG().noGps;
+ $('#useGps').checked=!CFG().noGps;$('#autoLoc').checked=!!CFG().autoLoc&&!CFG().noGps;
  $('#demoOn').checked=!!CFG().demo;$('#demoRow').hidden=!CFG().demo;
  if(!CFG().demo&&OFFSET){OFFSET=0;tick();render()}
 }
 $('#pvOk').onclick=()=>{CFG().privacyOK=true;saveCfg();drawSettings()};
 $('#pvGps').onclick=()=>{CFG().privacyOK=true;CFG().noGps=true;saveCfg();drawSettings();toast('위치 정보를 쓰지 않아요. 설정에서 다시 켤 수 있어요')};
-$('#useGps').onchange=e=>{CFG().noGps=!e.target.checked;saveCfg()};
+$('#useGps').onchange=e=>{CFG().noGps=!e.target.checked;if(CFG().noGps)CFG().autoLoc=false;saveCfg();drawSettings()};
+$('#autoLoc').onchange=e=>{
+ if(!e.target.checked){CFG().autoLoc=false;saveCfg();return}
+ if(!navigator.geolocation){e.target.checked=false;toast('이 화면에서는 위치를 쓸 수 없어요');return}
+ CFG().autoLoc=true;CFG().noGps=false;saveCfg();drawSettings();toast('위치 확인 중… 허용을 눌러 주세요');
+ navigator.geolocation.getCurrentPosition(()=>toast('이제 찍을 때 위치도 저장해요'),err=>{CFG().autoLoc=false;saveCfg();drawSettings();toast(err&&err.code===1?'위치 권한이 막혀 있어요. 휴대폰 설정에서 허용해 주세요':'지금은 위치를 받을 수 없어요')},{timeout:15000,maximumAge:120000});
+};
 $('#demoOn').onchange=e=>{CFG().demo=e.target.checked;saveCfg();drawSettings()};
 
 /* ---------- 백업 받기 · 복원 ---------- */
@@ -1414,7 +1432,7 @@ $('#bkIn').onchange=async e=>{
  let b;try{b=JSON.parse(await f.text())}catch(x){toast('백업 파일을 읽지 못했어요');return}
  if(!b||b.app!=='allinone-ai-camera'||!Array.isArray(b.items)){toast('이 앱의 백업 파일이 아니에요');return}
  const have=new Set(S.items.map(i=>i.id));let n=0;
- for(const it of b.items){if(!it||typeof it.id!=='string'||!/^[\w-]{1,64}$/.test(it.id)||!CAT[it.cat]||have.has(it.id))continue;if(typeof it.thumb!=='string'||!/^data:image\//.test(it.thumb))delete it.thumb;if(!it.data||typeof it.data!=='object')it.data={};it.label=String(it.label||CAT[it.cat].name).slice(0,40);persist(it);n++}
+ for(const it of b.items){if(!it||typeof it.id!=='string'||!/^[\w-]{1,64}$/.test(it.id)||!CAT[it.cat]||have.has(it.id))continue;if(typeof it.thumb!=='string'||!/^data:image\//.test(it.thumb))delete it.thumb;if(!it.data||typeof it.data!=='object')it.data={};fixItem(it);it.label=String(it.label||CAT[it.cat].name).slice(0,40);persist(it);n++}
  if(b.cfg&&typeof b.cfg==='object'){const c=b.cfg,C=CFG();if(Number.isFinite(+c.goal)&&+c.goal>0)C.goal=Math.min(10000,Math.round(+c.goal));if([1,3,7,30].includes(+c.tempDays))C.tempDays=+c.tempDays;for(const k of ['autoRead','noGps'])if(k in c)C[k]=!!c[k];CFG().privacyOK=true;saveCfg();seg();drawSettings()}
  tick();render();toast(n?`기록 ${n}개를 복원했어요`:'새로 복원할 기록이 없어요 (이미 있는 기록은 건너뛰어요)');
 };
