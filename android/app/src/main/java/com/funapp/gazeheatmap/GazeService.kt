@@ -48,6 +48,10 @@ class GazeService : LifecycleService() {
     private var bubbleLp: WindowManager.LayoutParams? = null
     private var dotView: DotView? = null
     private var heatView: View? = null
+    private var warnView: TextView? = null
+    private var distEma: Double? = null
+    private var warnOn = false
+    private var lostMs = 0f
 
     private var showDot = true
     private var recording = false
@@ -71,6 +75,7 @@ class GazeService : LifecycleService() {
             onError = { msg -> main.post { Toast.makeText(this, msg, Toast.LENGTH_LONG).show(); if (recording) setRecording(false) } })
         addDot()
         addBubble()
+        addWarn()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -91,7 +96,7 @@ class GazeService : LifecycleService() {
         running = false
         engine?.close()
         engine = null
-        for (v in listOf(bubble, dotView, heatView)) v?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        for (v in listOf(bubble, dotView, heatView, warnView)) v?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         super.onDestroy()
     }
 
@@ -209,13 +214,14 @@ class GazeService : LifecycleService() {
                 Toast.makeText(this, "앱에서 먼저 보정해 주세요.", Toast.LENGTH_LONG).show(); return
             }
             removeHeat()
-            pts.clear(); total = 0f; lost = 0f; lastT = 0L
+            pts.clear(); total = 0f; lost = 0f; lastT = 0L; lostMs = 0f; distEma = null; warnOn = false
             fx.reset(); fy.reset()
             recording = true
             engine?.start()
         } else {
             recording = false
             engine?.stop()
+            setWarn(null)
             dotView?.setGaze(null)
             showHeat()
         }
@@ -230,6 +236,13 @@ class GazeService : LifecycleService() {
         total += dt
         val m = model
         val dv = dotView ?: return
+        if (f == null) {
+            lostMs += dt
+            if (lostMs > 2000) setWarn("👀 얼굴이 안 보여요")
+        } else {
+            lostMs = 0f
+            m?.distDiff(f.v)?.let { checkDist(it) }
+        }
         if (f == null || f.blink > 0.5 || m == null || dv.width == 0) {
             lost += dt
             dv.setGaze(null)
@@ -241,6 +254,44 @@ class GazeService : LifecycleService() {
         val y = fy.f((p[1] * h).coerceIn(0.0, h), now).toFloat()
         pts.add(floatArrayOf(x, y, dt))
         if (showDot) dv.setGaze(floatArrayOf(x, y)) else dv.setGaze(null)
+    }
+
+    /* ---------- 기록 중 거리 경고: 너무 멀거나 가까우면 위쪽에 작게 띄워요 ---------- */
+    private fun addWarn() {
+        val t = TextView(this)
+        t.setTextColor(Color.WHITE)
+        t.textSize = 14f
+        t.setPadding(dp(14), dp(7), dp(14), dp(7))
+        t.background = GradientDrawable().apply { setColor(Color.parseColor("#E617181C")); cornerRadius = dp(99).toFloat() }
+        t.visibility = View.GONE
+        val lp = WindowManager.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        )
+        lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        lp.y = dp(56)
+        lp.alpha = 0.8f
+        wm.addView(t, lp)
+        warnView = t
+    }
+
+    private fun checkDist(diff: Double) {
+        val e = distEma?.let { it * 0.85 + diff * 0.15 } ?: diff
+        distEma = e
+        val a = kotlin.math.abs(e)
+        // 4cm 넘으면 띄우고, 3cm 안으로 돌아오면 숨겨요 (깜빡거림 방지)
+        warnOn = if (warnOn) a > 3 else a > 4
+        val cm = Math.round(a)
+        setWarn(if (!warnOn) null else if (e > 0) "📏 ${cm}cm 멀어요 — 조금 가까이" else "📏 ${cm}cm 가까워요 — 조금 멀리")
+    }
+
+    private fun setWarn(text: String?) {
+        val t = warnView ?: return
+        if (text == null) { t.visibility = View.GONE; return }
+        if (t.text != text) t.text = text
+        t.visibility = View.VISIBLE
     }
 
     /* ---------- 결과: 지금 화면 위에 히트맵 ---------- */
