@@ -16,13 +16,14 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /** 크고 흐린 시선 점 */
-class DotView(ctx: Context) : View(ctx) {
+class DotView(ctx: Context, color: Int = Color.rgb(255, 91, 58), sizeDp: Float = 76f, alpha: Float = 0.42f) : View(ctx) {
     private var pos: FloatArray? = null
-    private val r = 38 * resources.displayMetrics.density
+    private val r = sizeDp / 2 * resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        fun c(a: Float) = Color.argb((a * 255).roundToInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
         shader = RadialGradient(
             0f, 0f, r,
-            intArrayOf(Color.argb(107, 255, 91, 58), Color.argb(71, 255, 91, 58), Color.argb(26, 255, 91, 58), Color.TRANSPARENT),
+            intArrayOf(c(alpha), c(alpha * .67f), c(alpha * .24f), Color.TRANSPARENT),
             floatArrayOf(0f, 0.45f, 0.65f, 0.72f),
             Shader.TileMode.CLAMP,
         )
