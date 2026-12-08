@@ -63,6 +63,11 @@ h2{font-size:22px;line-height:1.3;margin:0}
 .acc{font-weight:700}
 
 /* 실시간 시선 점 */
+.dist{display:flex;align-items:center;gap:8px;font-size:13px;color:#b9bac0}
+.dbar{position:relative;flex:1;height:14px;border-radius:99px;background:linear-gradient(90deg,#ff7a59,#ffd23a 30%,#4cd964 42%,#4cd964 58%,#ffd23a 70%,#ff7a59)}
+.dbar i{position:absolute;top:50%;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;border:3px solid #17181c;transition:left .15s}
+.dlabel{font-weight:700;text-align:center}
+#distPill{position:fixed;left:50%;top:calc(var(--st) + 54px);transform:translateX(-50%);background:rgba(23,24,28,.82);color:#fff;border-radius:99px;padding:6px 14px;font-size:14px;z-index:45;display:none;pointer-events:none;white-space:nowrap}
 #gdot{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;z-index:30;display:none;will-change:transform}
 
 /* 메뉴 */
@@ -149,6 +154,7 @@ label.choice{justify-content:flex-start}
 <body>
 <video id="video" playsinline muted autoplay></video>
 <div id="gdot"></div>
+<div id="distPill"></div>
 <div id="toast" role="status"></div>
 
 <!-- 1. 시작 -->
@@ -194,6 +200,9 @@ label.choice{justify-content:flex-start}
   <div class="box">
     <div><span class="acc" id="accLabel"></span></div>
     <div class="note" style="color:#b9bac0">화면 이곳저곳을 바라보세요. 보고 있는 칸이 밝아지면 잘 된 거예요.</div>
+    <div class="dist"><span>멀어요</span><div class="dbar"><b></b><i id="distMark"></i></div><span>가까워요</span></div>
+    <div id="distLabel" class="dlabel">거리 확인 중…</div>
+    <button id="btnMore">다른 거리에서 한 번 더 (9점)</button>
     <div class="row"><button id="btnRecal">다시 보정</button><button class="pri" id="btnOk">좋아요</button></div>
   </div>
 </section>
@@ -264,12 +273,12 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const W = () => innerWidth, H = () => innerHeight;
 const NATIVE = !!window.GazeNative; // 안드로이드 앱(APK) 안에서 열렸는지
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3000)}
-function show(id){for(const s of document.querySelectorAll('.screen'))s.classList.toggle('on',s.id===id);video.classList.toggle('preview',id==='setup');mode=id}
+function show(id){for(const s of document.querySelectorAll('.screen'))s.classList.toggle('on',s.id===id);video.classList.toggle('preview',id==='setup');mode=id;const dp=document.getElementById('distPill');if(dp)dp.style.display='none'}
 
 let lm = null, stream = null, mode = 'intro';
 let model = null;            // 보정 결과(특징 → 화면 좌표)
 let calibSize = null;        // 보정할 때 화면 크기
-let collectPt = -1, samples = [];
+let collectPt = null, samples = [];
 let faceOk = 0;
 
 /* ---------- 엔진 불러오기 ---------- */
@@ -353,7 +362,14 @@ function fitRidge(S, lam){
 const dot = (w,z) => w.reduce((a,wi,i)=>a+wi*z[i],0);
 // 눈동자가 화면 가장자리로 갈수록 휘는 관계를 잡으려고 제곱 항을 더해요
 function expand(v){ const ex=(v[0]+v[3])/2, ey=(v[1]+v[4])/2; return [...v, ex*ex, ey*ey, ex*ey] }
-function rawPred(m,v){ const z=[1,...v.map((x,i)=>(x-m.mu[i])/m.sd[i])]; return [dot(m.wx,z), dot(m.wy,z)] }
+// z값을 ±5로 묶어서, 보정 때 거의 안 변하던 값이 튀어도 결과가 날아가지 않게 해요
+function rawPred(m,v){ const z=[1,...v.map((x,i)=>Math.max(-5,Math.min(5,(x-m.mu[i])/m.sd[i])))]; return [dot(m.wx,z), dot(m.wy,z)] }
+/* 거리 보정: 화면에서 같은 곳을 봐도 멀리 있으면 눈이 덜 돌아가요.
+   그래서 '앞뒤 거리'와 '눈 크기'는 학습에서 빼고, 대신 거리 비율만큼 결과를 늘이거나 줄여요. */
+const DROP=new Set([18,21]);
+function faceDist(v){ const tz=Math.abs(v[18]*10); return tz>5 ? tz : 2.1/Math.max(v[21],1e-3) } // 대략 cm
+function feat(v){ const ex=(v[0]+v[3])/2, ey=(v[1]+v[4])/2; return [...v.filter((_,i)=>!DROP.has(i)), ex*ex, ey*ey, ex*ey] }
+const distK=(m,v)=>Math.max(.6,Math.min(1.6,faceDist(v)/m.d0));
 function applyCorr(m,p){
   if (!m.corr||!m.corr.length) return p;
   let sw=0,cx=0,cy=0;
@@ -361,7 +377,9 @@ function applyCorr(m,p){
   return [p[0]+cx/sw, p[1]+cy/sw];
 }
 function fit(raw0){
-  let raw=raw0.map(s=>({...s,v:expand(s.v)}));
+  const ds=raw0.map(s=>faceDist(s.v)).sort((a,b)=>a-b), d0=ds[ds.length>>1];
+  // 목표 위치를 '보정 기준 거리'로 맞춰 놓고 배워요
+  let raw=raw0.map(s=>{const k=d0/faceDist(s.v);return {...s,v:feat(s.v),x:.5+(s.x-.5)*k,y:.5+(s.y-.5)*k}});
   let m=fitCore(raw);
   // 눈 깜빡임·딴 데 본 순간처럼 튀는 표본을 빼고 다시 맞춰요
   const errs=raw.map(s=>{const p=rawPred(m,s.v);return Math.hypot(p[0]-s.x,p[1]-s.y)});
@@ -370,11 +388,11 @@ function fit(raw0){
   if (kept.length>raw.length*0.6){ raw=kept; m=fitCore(raw) }
   // 보정 점마다 남은 오차를 기억했다가 근처에서 덜어내요
   m.corr=[...new Set(raw.map(s=>s.pt))].map(pt=>{
-    const ss=raw.filter(s=>s.pt===pt); let px=0,py=0;
-    for (const s of ss){ const p=rawPred(m,s.v); px+=p[0]/ss.length; py+=p[1]/ss.length }
-    return [px,py,ss[0].x-px,ss[0].y-py];
+    const ss=raw.filter(s=>s.pt===pt); let px=0,py=0,tx=0,ty=0;
+    for (const s of ss){ const p=rawPred(m,s.v); px+=p[0]/ss.length; py+=p[1]/ss.length; tx+=s.x/ss.length; ty+=s.y/ss.length }
+    return [px,py,tx-px,ty-py];
   });
-  m.quad=true; m.bias=[0,0];
+  m.v2=true; m.d0=d0; m.bias=[0,0];
   return m;
 }
 function fitCore(raw){
@@ -400,8 +418,12 @@ function fitCore(raw){
   return {mu,sd,...w,err:best.err};
 }
 function predict(v){
-  const p=applyCorr(model, rawPred(model, model.quad?expand(v):v));
   const b=model.bias||[0,0];
+  if (model.v2){
+    const p=applyCorr(model, rawPred(model, feat(v))), k=distK(model,v);
+    return [.5+(p[0]-.5)*k+b[0], .5+(p[1]-.5)*k+b[1]];
+  }
+  const p=applyCorr(model, rawPred(model, model.quad?expand(v):v));
   return [p[0]+b[0], p[1]+b[1]];
 }
 // 보정 결과를 폰에 저장해서 다음에 열어도 다시 안 해도 되게 해요 (브라우저용·앱용 따로)
@@ -415,8 +437,8 @@ function loadSavedModel(){
   }catch(e){ return null }
 }
 function saveNative(){
-  if (model && !model.demo) try{ localStorage.setItem(MODEL_KEY, JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
-  if (NATIVE && model && !model.demo) try{ GazeNative.saveModel(JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
+  if (model && !model.demo) try{ localStorage.setItem(MODEL_KEY, JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
+  if (NATIVE && model && !model.demo) try{ GazeNative.saveModel(JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
 }
 
 /* ---------- 흔들림 줄이기 (One Euro 필터) ---------- */
@@ -472,15 +494,30 @@ function onFrame(f, now){
   }
   if (mode==='calib'){
     if (zeroBuf && f.face && f.blink<0.45 && model) zeroBuf.push(predict(f.v));
-    if (collectPt>=0 && f.face && f.blink<0.45){ const p=PTS[collectPt]; samples.push({v:f.v,x:p[0],y:p[1],pt:collectPt}) }
+    if (collectPt && f.face && f.blink<0.45) samples.push({v:f.v,x:collectPt.x,y:collectPt.y,pt:collectPt.pt});
     return;
   }
   const dt=Math.min(now-(lastFrameT||now),120); lastFrameT=now;
+  if (f.face && model && model.d0) showDist(faceDist(f.v)-model.d0);
   if (!f.face || f.blink>0.5 || !model){ tick(null,dt); return }
   const [nx,ny]=predict(f.v);
   const x=Math.max(0,Math.min(W(),nx*W())), y=Math.max(0,Math.min(H(),ny*H()));
   gaze=[fx.f(x,now), fy.f(y,now)];
   tick(gaze,dt);
+}
+
+/* 보정할 때와 지금의 거리 차이 (+면 멀어짐) */
+let distEma=null;
+function showDist(diff){
+  distEma = distEma===null ? diff : distEma*.85+diff*.15;
+  const d=distEma, a=Math.abs(d), cm=Math.round(a);
+  const txt = a<=2 ? '✅ 정확한 거리예요' : d>0 ? `${cm}cm 멀어요 — 조금 가까이` : `${cm}cm 가까워요 — 조금 멀리`;
+  if (mode==='check'){
+    $('#distMark').style.left=Math.max(3,Math.min(97,50-d/15*50))+'%';
+    const l=$('#distLabel'); l.textContent=txt; l.style.color=a<=2?'#4cd964':a<=5?'#ffd23a':'#ff7a59';
+  }
+  const pill=$('#distPill'), on=(mode==='game'||(mode==='view'&&rec.on)) && a>4;
+  pill.style.display=on?'block':'none'; if (on) pill.textContent='📏 '+txt;
 }
 
 /* 매 프레임: 실시간 점, 확인 화면, 기록 */
@@ -538,31 +575,52 @@ function watchSetup(){
   },1000);
 }
 const PTS=[[.1,.1],[.5,.1],[.9,.1],[.9,.3],[.9,.5],[.9,.7],[.9,.9],[.5,.9],[.1,.9],[.1,.7],[.1,.5],[.1,.3],[.5,.5],[.3,.3],[.7,.3],[.7,.7],[.3,.7]];
-async function calibrate(){
-  show('calib'); samples=[]; model=null;
+const PTS9=[[.1,.1],[.5,.1],[.9,.1],[.9,.5],[.5,.5],[.1,.5],[.1,.9],[.5,.9],[.9,.9]];
+async function runPoints(list, idBase, hintHtml){
+  show('calib');
   const d=$('#dot'), hint=$('#calHint');
-  hint.style.display='';
-  d.style.transition='none'; d.style.left=PTS[0][0]*W()+'px'; d.style.top=PTS[0][1]*H()+'px';
-  await sleep(1800); hint.style.display='none'; d.style.transition='';
-  for (let i=0;i<PTS.length;i++){
-    if (mode!=='calib') return;
+  hint.innerHTML=hintHtml; hint.style.display='';
+  d.style.transition='none'; d.style.left=list[0][0]*W()+'px'; d.style.top=list[0][1]*H()+'px';
+  await sleep(2200); hint.style.display='none'; d.style.transition='';
+  for (let i=0;i<list.length;i++){
+    if (mode!=='calib') return false;
     d.classList.remove('collect');
-    d.style.left=PTS[i][0]*W()+'px'; d.style.top=PTS[i][1]*H()+'px';
+    d.style.left=list[i][0]*W()+'px'; d.style.top=list[i][1]*H()+'px';
     await sleep(650);
     void d.offsetWidth; d.classList.add('collect');
-    collectPt=i; await sleep(1200); collectPt=-1;
-    $('#calProg').style.width=((i+1)/PTS.length*100)+'%';
+    collectPt={x:list[i][0],y:list[i][1],pt:idBase+i}; await sleep(1200); collectPt=null;
+    $('#calProg').style.width=((i+1)/list.length*100)+'%';
   }
   d.classList.remove('collect'); $('#calProg').style.width='0';
+  return true;
+}
+const HINT_MAIN='빨간 점을 눈으로만 따라가 주세요.<br>점이 작아지는 동안 계속 바라보면 돼요.';
+async function calibrate(){
+  samples=[]; model=null;
+  if (!await runPoints(PTS,0,HINT_MAIN)) return;
   const per=new Set(samples.map(s=>s.pt)).size;
   if (samples.length<100 || per<13){ toast('얼굴이 잘 안 보였어요. 다시 해 볼게요.'); show('setup'); return }
+  finishCalib();
+}
+// 다른 거리에서 9점을 더 보면, 멀거나 가까울 때도 맞도록 같이 배워요
+async function calibrateMore(){
+  if (!samples.length){ toast('먼저 보정을 해 주세요.'); return }
+  const before=samples.length, base=100*(1+Math.floor(Math.max(...samples.map(s=>s.pt))/100));
+  if (!await runPoints(PTS9,base,'이번엔 폰을 <b>10cm쯤 더 멀리</b>(또는 더 가까이) 두고<br>점을 따라가 주세요.')) return;
+  if (samples.length-before<40){ toast('얼굴이 잘 안 보였어요. 다시 해 주세요.'); show('check'); return }
+  finishCalib(); toast('다른 거리도 배웠어요 👍');
+}
+function finishCalib(){
   model=fit(samples); calibSize=[W(),H()];
   saveNative();
   fx.reset(); fy.reset();
   const e=model.err; // 화면 높이 대비 오차
   $('#accLabel').textContent = e<.12 ? '정확도: 좋아요 👍' : e<.22 ? '정확도: 보통이에요 🙂' : '정확도: 조금 낮아요 — 다시 보정해 보세요';
+  const nd=new Set(samples.map(s=>Math.floor(s.pt/100))).size;
+  $('#btnMore').textContent = nd>1 ? `다른 거리에서 한 번 더 (지금 ${nd}개 거리)` : '다른 거리에서 한 번 더 (9점) — 멀리서도 정확하게';
   show('check');
 }
+$('#btnMore').onclick=calibrateMore;
 $('#btnCalib').onclick=calibrate;
 
 // 영점 맞추기: 가운데 점을 2초 보면, 그동안 생긴 어긋남(자세가 바뀐 만큼)을 바로잡아요
@@ -576,7 +634,7 @@ async function zeroGaze(){
   void d.offsetWidth; d.classList.add('collect');
   zeroBuf=[]; await sleep(1500); const buf=zeroBuf; zeroBuf=null;
   d.classList.remove('collect'); d.style.transition='';
-  hint.innerHTML='빨간 점을 눈으로만 따라가 주세요.<br>점이 작아지는 동안 계속 바라보면 돼요.';
+  hint.innerHTML=HINT_MAIN;
   if (buf.length<10){ toast('얼굴이 잘 안 보였어요. 다시 해 주세요.'); show('menu'); return }
   const b=model.bias||[0,0];
   const mx=buf.reduce((a,p)=>a+p[0],0)/buf.length-b[0], my=buf.reduce((a,p)=>a+p[1],0)/buf.length-b[1];

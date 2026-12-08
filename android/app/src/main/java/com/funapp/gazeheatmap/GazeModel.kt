@@ -15,11 +15,23 @@ class GazeModel(
     private val quad: Boolean = false,
     private val corr: List<DoubleArray> = emptyList(),
     private val bias: DoubleArray = doubleArrayOf(0.0, 0.0),
+    private val v2: Boolean = false,
+    private val d0: Double = 0.0,
 ) {
+    /** 대략적인 얼굴 거리(cm). 웹 버전 faceDist와 같아요. */
+    private fun faceDist(v: DoubleArray): Double {
+        val tz = abs(v[18] * 10)
+        return if (tz > 5) tz else 2.1 / maxOf(v[21], 1e-3)
+    }
+
     /** 화면 너비·높이에 대한 비율(0~1)로 돌려줘요. */
     fun predict(v0: DoubleArray): DoubleArray {
         // 웹 버전과 같은 순서: 제곱 항 → 선형 → 점별 오차 보정 → 영점
-        val v = if (quad) {
+        val v = if (v2) {
+            val ex = (v0[0] + v0[3]) / 2
+            val ey = (v0[1] + v0[4]) / 2
+            v0.filterIndexed { i, _ -> i != 18 && i != 21 }.toDoubleArray() + doubleArrayOf(ex * ex, ey * ey, ex * ey)
+        } else if (quad) {
             val ex = (v0[0] + v0[3]) / 2
             val ey = (v0[1] + v0[4]) / 2
             v0 + doubleArrayOf(ex * ex, ey * ey, ex * ey)
@@ -28,7 +40,7 @@ class GazeModel(
         var y = wy[0]
         val n = minOf(v.size, mu.size)
         for (i in 0 until n) {
-            val z = (v[i] - mu[i]) / sd[i]
+            val z = ((v[i] - mu[i]) / sd[i]).coerceIn(-5.0, 5.0)
             x += wx[i + 1] * z
             y += wy[i + 1] * z
         }
@@ -39,6 +51,11 @@ class GazeModel(
                 sw += w; cx += w * c[2]; cy += w * c[3]
             }
             x += cx / sw; y += cy / sw
+        }
+        if (v2 && d0 > 0) {
+            val k = (faceDist(v0) / d0).coerceIn(0.6, 1.6)
+            x = 0.5 + (x - 0.5) * k
+            y = 0.5 + (y - 0.5) * k
         }
         return doubleArrayOf(x + bias[0], y + bias[1])
     }
@@ -68,7 +85,8 @@ class GazeModel(
                 }
                 val bias = o.optJSONArray("bias")?.let { doubleArrayOf(it.optDouble(0, 0.0), it.optDouble(1, 0.0)) }
                     ?: doubleArrayOf(0.0, 0.0)
-                val m = GazeModel(arr("mu"), arr("sd"), arr("wx"), arr("wy"), o.optBoolean("quad", false), corr, bias)
+                val m = GazeModel(arr("mu"), arr("sd"), arr("wx"), arr("wy"), o.optBoolean("quad", false), corr, bias,
+                    o.optBoolean("v2", false), o.optDouble("d0", 0.0))
                 if (m.wx.size != m.mu.size + 1 || m.wy.size != m.mu.size + 1) null else m
             } catch (e: Exception) {
                 null
