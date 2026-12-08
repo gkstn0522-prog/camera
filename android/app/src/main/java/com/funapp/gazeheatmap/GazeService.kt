@@ -79,7 +79,10 @@ class GazeService : LifecycleService() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (intent != null) showDot = intent.getBooleanExtra("dot", true)
+        if (intent != null) {
+            showDot = intent.getBooleanExtra("dot", true)
+            intent.getStringExtra("dotStyle")?.let { applyDotStyle(it) }
+        }
         model = GazeModel.load(this)
         return START_NOT_STICKY
     }
@@ -117,8 +120,26 @@ class GazeService : LifecycleService() {
     private fun overlayType() = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
     /* ---------- 시선 점 (터치는 그대로 아래 앱으로 통과) ---------- */
+    private var dotColor = Color.rgb(255, 91, 58)
+    private var dotSize = 76f
+    private var dotAlpha = 0.42f
+
+    private fun applyDotStyle(json: String) {
+        try {
+            val o = org.json.JSONObject(json)
+            dotColor = Color.parseColor(o.optString("color", "#ff5b3a"))
+            dotSize = o.optDouble("size", 76.0).toFloat().coerceIn(16f, 200f)
+            dotAlpha = (o.optDouble("alpha", 42.0) / 100.0).toFloat().coerceIn(0.05f, 1f)
+        } catch (_: Exception) { return }
+        // 새 모양으로 점을 다시 만들어요
+        dotView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        dotView = null
+        addDot()
+        bubble?.let { b -> try { wm.removeView(b); wm.addView(b, bubbleLp) } catch (_: Exception) {} }
+    }
+
     private fun addDot() {
-        val v = DotView(this)
+        val v = DotView(this, dotColor, dotSize, dotAlpha)
         val lp = WindowManager.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or

@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun startFloating(showDot: Boolean) {
+    private fun startFloating(showDot: Boolean, dotJson: String) {
         if (GazeModel.load(this) == null) {
             toast("먼저 보정해 주세요.")
             return
@@ -121,7 +121,7 @@ class MainActivity : ComponentActivity() {
             notiPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         engine.stop()
-        val i = Intent(this, GazeService::class.java).putExtra("dot", showDot)
+        val i = Intent(this, GazeService::class.java).putExtra("dot", showDot).putExtra("dotStyle", dotJson)
         ContextCompat.startForegroundService(this, i)
         toast("떠 있는 👁 버튼을 눌러 기록을 켜고 끄세요.")
         moveTaskToBack(true)
@@ -140,6 +140,6 @@ class MainActivity : ComponentActivity() {
         fun saveModel(json: String) = GazeModel.save(this@MainActivity, json)
 
         @JavascriptInterface
-        fun startFloating(showDot: Boolean) = runOnUiThread { this@MainActivity.startFloating(showDot) }
+        fun startFloating(showDot: Boolean, dotJson: String) = runOnUiThread { this@MainActivity.startFloating(showDot, dotJson) }
     }
 }
