@@ -133,6 +133,7 @@ h2{font-size:22px;line-height:1.3;margin:0}
   <h2>얼굴을 맞춰 주세요</h2>
   <div class="previewGap"></div>
   <div class="status" id="faceState">얼굴을 찾는 중…</div>
+  <div class="note" id="diag" style="text-align:center"></div>
   <ul class="tips">
     <li>폰을 책이나 컵에 <b>세워서 고정</b>하면 훨씬 정확해요.</li>
     <li>얼굴이 밝게 보이는 곳에서 해 주세요.</li>
@@ -209,13 +210,15 @@ let collectPt = -1, samples = [];
 let faceOk = 0;
 
 /* ---------- 엔진 불러오기 ---------- */
+let files=null, makeOpts=null, engine='', detErr=0, frames=0;
 async function loadEngine(){
   if (DEMO){ $('#loadState').textContent='데모 모드예요.'; $('#btnStart').disabled=false; $('#btnStart').textContent='데모 시작'; return }
   try{
-    const files = await FilesetResolver.forVisionTasks(new URL('./lib/wasm', location.href).href);
+    files = await FilesetResolver.forVisionTasks(new URL('./lib/wasm', location.href).href);
     const opts = d => ({baseOptions:{modelAssetPath:'./models/face_landmarker.task',delegate:d},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true});
-    try{ lm = await FaceLandmarker.createFromOptions(files, opts('GPU')) }
-    catch(e){ lm = await FaceLandmarker.createFromOptions(files, opts('CPU')) }
+    makeOpts = opts;
+    try{ lm = await FaceLandmarker.createFromOptions(files, opts('GPU')); engine='GPU' }
+    catch(e){ lm = await FaceLandmarker.createFromOptions(files, opts('CPU')); engine='CPU' }
     $('#loadState').textContent='준비됐어요.';
     $('#btnStart').disabled=false;
   }catch(e){
@@ -324,13 +327,23 @@ const fx=new OneEuro(), fy=new OneEuro();
 let gaze=null, lastFrameT=0;
 
 /* ---------- 프레임 루프 ---------- */
-let lastVT=-1;
+let lastT=0, switching=false;
 function loop(){
   requestAnimationFrame(loop);
-  if (DEMO || !lm || !stream || video.readyState<2 || video.currentTime===lastVT) return;
-  lastVT=video.currentTime;
+  if (DEMO || !lm || switching || !stream || video.readyState<2 || !video.videoWidth) return;
   const now=performance.now();
-  let f; try{ f=extract(lm.detectForVideo(video, now)) }catch(e){ return }
+  if (now-lastT<30) return; // 초당 약 30번
+  lastT=now;
+  let f;
+  try{ f=extract(lm.detectForVideo(video, now)); detErr=0 }
+  catch(e){
+    console.error(e);
+    // 일부 안드로이드 GPU에서 인식이 계속 실패하면 CPU로 바꿔요
+    if (++detErr>10 && engine==='GPU'){ switching=true; engine='CPU';
+      FaceLandmarker.createFromOptions(files, makeOpts('CPU')).then(x=>{lm=x}).finally(()=>{switching=false;detErr=0}) }
+    return;
+  }
+  frames++;
   onFrame(f, now);
 }
 requestAnimationFrame(loop);
@@ -338,11 +351,13 @@ requestAnimationFrame(loop);
 function onFrame(f, now){
   if (mode==='setup'){
     const st=$('#faceState');
-    if (!f.face){ faceOk=0; st.textContent='얼굴을 찾는 중…'; st.className='status' }
-    else if (f.eyeW<0.045){ faceOk=0; st.textContent='조금 더 가까이 와 주세요'; st.className='status warn' }
-    else if (Math.abs(f.cx-.5)>.22||Math.abs(f.cy-.5)>.25){ faceOk=0; st.textContent='얼굴을 화면 가운데로 맞춰 주세요'; st.className='status warn' }
-    else { faceOk++; st.textContent='좋아요! 눈이 잘 보여요'; st.className='status good' }
-    video.classList.toggle('good', faceOk>5);
+    // 얼굴만 보이면 보정을 시작할 수 있어요. 나머지는 안내만 해요.
+    if (!f.face){ faceOk=Math.max(0,faceOk-1); st.textContent='얼굴을 찾는 중…'; st.className='status' }
+    else { faceOk=Math.min(faceOk+1,30);
+      if (f.eyeW<0.022){ st.textContent='조금 더 가까이 오면 더 정확해요'; st.className='status warn' }
+      else if (Math.abs(f.cx-.5)>.3||Math.abs(f.cy-.5)>.32){ st.textContent='얼굴을 가운데로 맞추면 더 정확해요'; st.className='status warn' }
+      else { st.textContent='좋아요! 눈이 잘 보여요'; st.className='status good' } }
+    video.classList.toggle('good', faceOk>=5);
     $('#btnCalib').disabled = faceOk<5;
     return;
   }
@@ -375,9 +390,20 @@ function tick(g,dt){
 $('#btnStart').onclick = async () => {
   if (DEMO){ demoInit(); return }
   $('#btnStart').disabled=true;
-  if (await startCam()){ show('setup') } else $('#btnStart').disabled=false;
+  if (await startCam()){ show('setup'); watchSetup() } else $('#btnStart').disabled=false;
 };
 
+function watchSetup(){
+  let last=frames, quiet=0;
+  clearInterval(watchSetup.t);
+  watchSetup.t=setInterval(()=>{
+    if (mode!=='setup') return;
+    const fps=frames-last; last=frames;
+    quiet = fps ? 0 : quiet+1;
+    $('#diag').textContent = quiet>=3 ? '카메라 영상이 인식되지 않고 있어요. 새로고침하거나 다른 브라우저(크롬)로 열어 보세요.'
+      : `엔진 ${engine} · 초당 ${fps}번 확인 중`;
+  },1000);
+}
 const PTS=[[.1,.1],[.5,.1],[.9,.1],[.9,.5],[.5,.5],[.1,.5],[.1,.9],[.5,.9],[.9,.9],[.3,.3],[.7,.3],[.7,.7],[.3,.7]];
 async function calibrate(){
   show('calib'); samples=[]; model=null;
