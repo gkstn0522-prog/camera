@@ -23,7 +23,9 @@ jobs:
           gradle-version: '8.9'
       - name: Build APK
         run: gradle -p android assembleRelease --no-daemon --stacktrace
-      - run: cp android/app/build/outputs/apk/release/app-release.apk gaze-heatmap.apk
+      - run: |
+          cp android/app/build/outputs/apk/release/app-release.apk gaze-heatmap.apk
+          echo "$GITHUB_RUN_NUMBER" > version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: gaze-heatmap
@@ -34,4 +36,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete apk-latest -y --cleanup-tag || true
-          gh release create apk-latest gaze-heatmap.apk --title "시선 히트맵 APK" --notes "최신 빌드 ${GITHUB_SHA::7}" --latest
+          gh release create apk-latest gaze-heatmap.apk version.txt --title "너 어디 보냐? APK" --notes "버전 1.${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" --latest

@@ -1,6 +1,6 @@
 {
-  "name": "시선 히트맵",
-  "short_name": "시선맵",
+  "name": "너 어디 보냐?",
+  "short_name": "너 어디 보냐?",
   "description": "전면 카메라로 화면의 어디를 오래 봤는지 히트맵으로 보여줘요",
   "start_url": "./index.html",
   "scope": "./",

@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="시선맵">
-<title>시선 히트맵</title>
+<meta name="apple-mobile-web-app-title" content="너 어디 보냐?">
+<title>너 어디 보냐?</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="../icon-192.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
@@ -155,7 +155,7 @@ label.choice{justify-content:flex-start}
 <section class="screen on" id="intro"><div class="pad">
   <div class="grow"></div>
   <div style="font-size:52px">👀</div>
-  <h1>시선 히트맵</h1>
+  <h1>너 어디 보냐?</h1>
   <p class="lead">평소처럼 화면을 보는 동안 전면 카메라가 눈동자를 따라가요. 다 보고 나면 <b>어디를 오래 봤는지</b> 열지도(히트맵)로 보여드려요.</p>
   <ul class="tips">
     <li>카메라 영상은 폰 밖으로 나가지 않아요. 저장도 안 해요.</li>
@@ -404,7 +404,18 @@ function predict(v){
   const b=model.bias||[0,0];
   return [p[0]+b[0], p[1]+b[1]];
 }
+// 보정 결과를 폰에 저장해서 다음에 열어도 다시 안 해도 되게 해요 (브라우저용·앱용 따로)
+const MODEL_KEY='gazeModel_'+(NATIVE?'app':'web');
+function loadSavedModel(){
+  try{
+    const m=JSON.parse(localStorage.getItem(MODEL_KEY)||'null');
+    if (!m||!m.mu||!m.wx) return null;
+    if ((m.w>m.h)!==(W()>H())) return null; // 화면 방향이 다르면 못 써요
+    return m;
+  }catch(e){ return null }
+}
 function saveNative(){
+  if (model && !model.demo) try{ localStorage.setItem(MODEL_KEY, JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
   if (NATIVE && model && !model.demo) try{ GazeNative.saveModel(JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
 }
 
@@ -507,7 +518,12 @@ function tick(g,dt){
 $('#btnStart').onclick = async () => {
   if (DEMO){ demoInit(); return }
   $('#btnStart').disabled=true;
-  if (await startCam()){ show('setup'); watchSetup() } else $('#btnStart').disabled=false;
+  if (!await startCam()){ $('#btnStart').disabled=false; return }
+  const saved=loadSavedModel();
+  if (saved){
+    model=saved; calibSize=[saved.w,saved.h]; fx.reset(); fy.reset(); saveNative();
+    show('menu'); toast('저장된 보정을 불러왔어요. 점이 어긋나면 🎯 영점 맞추기를 눌러 주세요.');
+  } else { show('setup'); watchSetup() }
 };
 
 function watchSetup(){
@@ -570,7 +586,7 @@ async function zeroGaze(){
 let zeroBuf=null;
 $('#btnZero').onclick=zeroGaze;
 $('#btnRecal').onclick=()=>show('setup');
-$('#btnRecal2').onclick=()=>DEMO?toast('데모 모드에서는 보정이 필요 없어요.'):show('setup');
+$('#btnRecal2').onclick=()=>{ if (DEMO) return toast('데모 모드에서는 보정이 필요 없어요.'); show('setup'); watchSetup() };
 $('#btnOk').onclick=()=>show('menu');
 
 addEventListener('resize',()=>{
