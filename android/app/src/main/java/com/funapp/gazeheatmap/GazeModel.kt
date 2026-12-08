@@ -18,6 +18,9 @@ class GazeModel(
     private val v2: Boolean = false,
     private val d0: Double = 0.0,
 ) {
+    /** 보정할 때보다 몇 cm 멀어졌는지(+) 가까워졌는지(-). 거리 정보가 없는 옛 보정이면 null */
+    fun distDiff(v: DoubleArray): Double? = if (v2 && d0 > 0) faceDist(v) - d0 else null
+
     /** 대략적인 얼굴 거리(cm). 웹 버전 faceDist와 같아요. */
     private fun faceDist(v: DoubleArray): Double {
         val tz = abs(v[18] * 10)
