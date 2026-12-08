@@ -107,7 +107,7 @@ class GazeService : LifecycleService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(this, CH)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("시선 히트맵")
+            .setContentTitle("너 어디 보냐?")
             .setContentText("떠 있는 👁 버튼으로 기록을 켜고 꺼요")
             .setOngoing(true)
             .setContentIntent(open)

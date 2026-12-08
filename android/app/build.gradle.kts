@@ -21,8 +21,10 @@ android {
         applicationId = "com.funapp.gazeheatmap"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // GitHub에서 빌드할 때마다 번호가 올라가요 → 앱이 새 버전을 알아챌 수 있어요
+        val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = build
+        versionName = "1.$build"
     }
 
     signingConfigs {
