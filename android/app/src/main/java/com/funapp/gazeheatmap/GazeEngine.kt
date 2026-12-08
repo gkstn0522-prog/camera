@@ -133,6 +133,7 @@ class GazeEngine(
 
 class Features(
     val v: DoubleArray,
+    val yaw: Double,
     val blink: Double,
     val eyeW: Double,
     val cx: Double,
@@ -141,6 +142,7 @@ class Features(
     fun toJson(): String = JSONObject().apply {
         put("face", true)
         put("v", JSONArray().apply { v.forEach { put(it) } })
+        put("yaw", yaw)
         put("blink", blink)
         put("eyeW", eyeW)
         put("cx", cx)
@@ -199,8 +201,16 @@ class Features(
                 px(1), py(1), (re.w + le.w) / 2,
             ).map { fin(it) }.toDoubleArray()
 
+            // 고개 좌우 각도(대략, 도) — 웹 버전과 같은 계산
+            val eax = px(33); val eay = py(33); val ebx = px(263); val eby = py(263)
+            val ux = ebx - eax; val uy = eby - eay
+            val span2 = (ux * ux + uy * uy).let { if (it < 1e-6) 1e-6 else it }
+            val yp = ((px(1) - (eax + ebx) / 2) * ux + (py(1) - (eay + eby) / 2) * uy) / span2
+            val yaw = Math.toDegrees(kotlin.math.asin((yp / 0.3).coerceIn(-1.0, 1.0)))
+
             return Features(
                 v,
+                fin(yaw),
                 fin((b("eyeBlinkLeft") + b("eyeBlinkRight")) / 2),
                 fin((re.w + le.w) / 2),
                 l[1].x().toDouble(),

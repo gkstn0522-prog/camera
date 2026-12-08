@@ -17,7 +17,11 @@ class GazeModel(
     private val bias: DoubleArray = doubleArrayOf(0.0, 0.0),
     private val v2: Boolean = false,
     private val d0: Double = 0.0,
+    private val yaw0: Double? = null,
 ) {
+    /** 보정할 때보다 고개가 몇 도 돌아갔는지 (+면 왼쪽). 옛 보정이면 null */
+    fun yawDiff(yaw: Double): Double? = yaw0?.let { yaw - it }
+
     /** 보정할 때보다 몇 cm 멀어졌는지(+) 가까워졌는지(-). 거리 정보가 없는 옛 보정이면 null */
     fun distDiff(v: DoubleArray): Double? = if (v2 && d0 > 0) faceDist(v) - d0 else null
 
@@ -89,7 +93,8 @@ class GazeModel(
                 val bias = o.optJSONArray("bias")?.let { doubleArrayOf(it.optDouble(0, 0.0), it.optDouble(1, 0.0)) }
                     ?: doubleArrayOf(0.0, 0.0)
                 val m = GazeModel(arr("mu"), arr("sd"), arr("wx"), arr("wy"), o.optBoolean("quad", false), corr, bias,
-                    o.optBoolean("v2", false), o.optDouble("d0", 0.0))
+                    o.optBoolean("v2", false), o.optDouble("d0", 0.0),
+                    if (o.has("yaw0") && !o.isNull("yaw0")) o.optDouble("yaw0") else null)
                 if (m.wx.size != m.mu.size + 1 || m.wy.size != m.mu.size + 1) null else m
             } catch (e: Exception) {
                 null
