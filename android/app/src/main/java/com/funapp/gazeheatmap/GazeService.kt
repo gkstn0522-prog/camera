@@ -51,6 +51,8 @@ class GazeService : LifecycleService() {
     private var warnView: TextView? = null
     private var distEma: Double? = null
     private var warnOn = false
+    private var yawEma: Double? = null
+    private var yawWarn = false
     private var lostMs = 0f
 
     private var showDot = true
@@ -214,7 +216,7 @@ class GazeService : LifecycleService() {
                 Toast.makeText(this, "앱에서 먼저 보정해 주세요.", Toast.LENGTH_LONG).show(); return
             }
             removeHeat()
-            pts.clear(); total = 0f; lost = 0f; lastT = 0L; lostMs = 0f; distEma = null; warnOn = false
+            pts.clear(); total = 0f; lost = 0f; lastT = 0L; lostMs = 0f; distEma = null; warnOn = false; yawEma = null; yawWarn = false
             fx.reset(); fy.reset()
             recording = true
             engine?.start()
@@ -241,7 +243,7 @@ class GazeService : LifecycleService() {
             if (lostMs > 2000) setWarn("👀 얼굴이 안 보여요")
         } else {
             lostMs = 0f
-            m?.distDiff(f.v)?.let { checkDist(it) }
+            if (m != null) checkPose(m.distDiff(f.v), m.yawDiff(f.yaw))
         }
         if (f == null || f.blink > 0.5 || m == null || dv.width == 0) {
             lost += dt
@@ -277,14 +279,26 @@ class GazeService : LifecycleService() {
         warnView = t
     }
 
-    private fun checkDist(diff: Double) {
-        val e = distEma?.let { it * 0.85 + diff * 0.15 } ?: diff
-        distEma = e
-        val a = kotlin.math.abs(e)
-        // 4cm 넘으면 띄우고, 3cm 안으로 돌아오면 숨겨요 (깜빡거림 방지)
-        warnOn = if (warnOn) a > 3 else a > 4
-        val cm = Math.round(a)
-        setWarn(if (!warnOn) null else if (e > 0) "📏 ${cm}cm 멀어요 — 조금 가까이" else "📏 ${cm}cm 가까워요 — 조금 멀리")
+    private fun checkPose(diff: Double?, ydiff: Double?) {
+        val msgs = ArrayList<String>()
+        if (diff != null) {
+            val e = distEma?.let { it * 0.85 + diff * 0.15 } ?: diff
+            distEma = e
+            val a = kotlin.math.abs(e)
+            // 4cm 넘으면 띄우고, 3cm 안으로 돌아오면 숨겨요 (깜빡거림 방지)
+            warnOn = if (warnOn) a > 3 else a > 4
+            val cm = Math.round(a)
+            if (warnOn) msgs.add(if (e > 0) "📏 ${cm}cm 멀어요 — 조금 가까이" else "📏 ${cm}cm 가까워요 — 조금 멀리")
+        }
+        if (ydiff != null) {
+            val e = yawEma?.let { it * 0.85 + ydiff * 0.15 } ?: ydiff
+            yawEma = e
+            val a = kotlin.math.abs(e)
+            yawWarn = if (yawWarn) a > 7 else a > 10
+            val deg = Math.round(a)
+            if (yawWarn) msgs.add(if (e > 0) "↔️ 고개가 왼쪽으로 ${deg}° — 오른쪽으로" else "↔️ 고개가 오른쪽으로 ${deg}° — 왼쪽으로")
+        }
+        setWarn(if (msgs.isEmpty()) null else msgs.joinToString("\n"))
     }
 
     private fun setWarn(text: String?) {

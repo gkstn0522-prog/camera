@@ -67,7 +67,7 @@ h2{font-size:22px;line-height:1.3;margin:0}
 .dbar{position:relative;flex:1;height:14px;border-radius:99px;background:linear-gradient(90deg,#ff7a59,#ffd23a 30%,#4cd964 42%,#4cd964 58%,#ffd23a 70%,#ff7a59)}
 .dbar i{position:absolute;top:50%;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;border:3px solid #17181c;transition:left .15s}
 .dlabel{font-weight:700;text-align:center}
-#distPill{position:fixed;left:50%;top:calc(var(--st) + 54px);transform:translateX(-50%);background:rgba(23,24,28,.82);color:#fff;border-radius:99px;padding:6px 14px;font-size:14px;z-index:45;display:none;pointer-events:none;white-space:nowrap}
+#distPill{position:fixed;left:50%;top:calc(var(--st) + 54px);transform:translateX(-50%);background:rgba(23,24,28,.82);color:#fff;border-radius:99px;padding:6px 14px;font-size:14px;z-index:45;display:none;pointer-events:none;white-space:nowrap;text-align:center}
 #gdot{position:fixed;left:0;top:0;border-radius:50%;pointer-events:none;z-index:30;display:none;will-change:transform}
 
 /* 메뉴 */
@@ -202,6 +202,8 @@ label.choice{justify-content:flex-start}
     <div class="note" style="color:#b9bac0">화면 이곳저곳을 바라보세요. 보고 있는 칸이 밝아지면 잘 된 거예요.</div>
     <div class="dist"><span>멀어요</span><div class="dbar"><b></b><i id="distMark"></i></div><span>가까워요</span></div>
     <div id="distLabel" class="dlabel">거리 확인 중…</div>
+    <div class="dist"><span>왼쪽</span><div class="dbar"><b></b><i id="angMark"></i></div><span>오른쪽</span></div>
+    <div id="angLabel" class="dlabel">각도 확인 중…</div>
     <button id="btnMore">다른 거리에서 한 번 더 (9점)</button>
     <div class="row"><button id="btnRecal">다시 보정</button><button class="pri" id="btnOk">좋아요</button></div>
   </div>
@@ -339,7 +341,11 @@ function extract(r){
     bs.eyeLookUpLeft||0, bs.eyeLookDownLeft||0, bs.eyeLookInLeft||0, bs.eyeLookOutLeft||0,
     bs.eyeLookUpRight||0, bs.eyeLookDownRight||0, bs.eyeLookInRight||0, bs.eyeLookOutRight||0,
     ...head, nose[0], nose[1], (R.w+Lf.w)/2];
-  return {face:true, v, blink:((bs.eyeBlinkLeft||0)+(bs.eyeBlinkRight||0))/2, eyeW:(R.w+Lf.w)/2, cx:L[1].x, cy:L[1].y};
+  // 고개를 좌우로 돌린 각도(대략, 도): 코끝이 두 눈 바깥 끝의 가운데에서 얼마나 옆으로 갔는지로 짐작해요
+  const EA=P(33), EB=P(263), ux=EB[0]-EA[0], uy=EB[1]-EA[1], span2=ux*ux+uy*uy||1e-6;
+  const yp=((nose[0]-(EA[0]+EB[0])/2)*ux+(nose[1]-(EA[1]+EB[1])/2)*uy)/span2;
+  const yaw=Math.asin(Math.max(-1,Math.min(1,yp/0.3)))*180/Math.PI;
+  return {face:true, v, yaw, blink:((bs.eyeBlinkLeft||0)+(bs.eyeBlinkRight||0))/2, eyeW:(R.w+Lf.w)/2, cx:L[1].x, cy:L[1].y};
 }
 
 /* ---------- 보정 모델: 릿지 회귀 ---------- */
@@ -437,8 +443,8 @@ function loadSavedModel(){
   }catch(e){ return null }
 }
 function saveNative(){
-  if (model && !model.demo) try{ localStorage.setItem(MODEL_KEY, JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
-  if (NATIVE && model && !model.demo) try{ GazeNative.saveModel(JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
+  if (model && !model.demo) try{ localStorage.setItem(MODEL_KEY, JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,yaw0:model.yaw0??null,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
+  if (NATIVE && model && !model.demo) try{ GazeNative.saveModel(JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,yaw0:model.yaw0??null,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
 }
 
 /* ---------- 흔들림 줄이기 (One Euro 필터) ---------- */
@@ -494,11 +500,11 @@ function onFrame(f, now){
   }
   if (mode==='calib'){
     if (zeroBuf && f.face && f.blink<0.45 && model) zeroBuf.push(predict(f.v));
-    if (collectPt && f.face && f.blink<0.45) samples.push({v:f.v,x:collectPt.x,y:collectPt.y,pt:collectPt.pt});
+    if (collectPt && f.face && f.blink<0.45) samples.push({v:f.v,yaw:f.yaw||0,x:collectPt.x,y:collectPt.y,pt:collectPt.pt});
     return;
   }
   const dt=Math.min(now-(lastFrameT||now),120); lastFrameT=now;
-  if (f.face && model && model.d0) showDist(faceDist(f.v)-model.d0);
+  if (f.face && model && !model.demo) showPose(model.d0?faceDist(f.v)-model.d0:null, model.yaw0!=null&&f.yaw!=null?f.yaw-model.yaw0:null);
   if (!f.face || f.blink>0.5 || !model){ tick(null,dt); return }
   const [nx,ny]=predict(f.v);
   const x=Math.max(0,Math.min(W(),nx*W())), y=Math.max(0,Math.min(H(),ny*H()));
@@ -507,17 +513,34 @@ function onFrame(f, now){
 }
 
 /* 보정할 때와 지금의 거리 차이 (+면 멀어짐) */
-let distEma=null;
-function showDist(diff){
-  distEma = distEma===null ? diff : distEma*.85+diff*.15;
-  const d=distEma, a=Math.abs(d), cm=Math.round(a);
-  const txt = a<=2 ? '✅ 정확한 거리예요' : d>0 ? `${cm}cm 멀어요 — 조금 가까이` : `${cm}cm 가까워요 — 조금 멀리`;
-  if (mode==='check'){
-    $('#distMark').style.left=Math.max(3,Math.min(97,50-d/15*50))+'%';
-    const l=$('#distLabel'); l.textContent=txt; l.style.color=a<=2?'#4cd964':a<=5?'#ffd23a':'#ff7a59';
+/* 보정할 때와 지금의 고개 각도 차이 (+면 왼쪽으로 돌아감) */
+let distEma=null, yawEma=null, distWarn=false, yawWarn=false;
+function showPose(diff, ydiff){
+  const msgs=[], live=(mode==='game'||(mode==='view'&&rec.on));
+  if (diff!=null){
+    distEma = distEma===null ? diff : distEma*.85+diff*.15;
+    const d=distEma, a=Math.abs(d), cm=Math.round(a);
+    const txt = a<=2 ? '✅ 정확한 거리예요' : d>0 ? `${cm}cm 멀어요 — 조금 가까이` : `${cm}cm 가까워요 — 조금 멀리`;
+    if (mode==='check'){
+      $('#distMark').style.left=Math.max(3,Math.min(97,50-d/15*50))+'%';
+      const l=$('#distLabel'); l.textContent=txt; l.style.color=a<=2?'#4cd964':a<=5?'#ffd23a':'#ff7a59';
+    }
+    distWarn = distWarn ? a>3 : a>4;
+    if (distWarn) msgs.push('📏 '+txt);
   }
-  const pill=$('#distPill'), on=(mode==='game'||(mode==='view'&&rec.on)) && a>4;
-  pill.style.display=on?'block':'none'; if (on) pill.textContent='📏 '+txt;
+  if (ydiff!=null){
+    yawEma = yawEma===null ? ydiff : yawEma*.85+ydiff*.15;
+    const y=yawEma, a=Math.abs(y), deg=Math.round(a);
+    const txt = a<=6 ? '✅ 정면이에요' : y>0 ? `고개가 왼쪽으로 ${deg}° 돌아갔어요 — 오른쪽으로` : `고개가 오른쪽으로 ${deg}° 돌아갔어요 — 왼쪽으로`;
+    if (mode==='check'){
+      $('#angMark').style.left=Math.max(3,Math.min(97,50-y/30*50))+'%';
+      const l=$('#angLabel'); l.textContent=txt; l.style.color=a<=6?'#4cd964':a<=12?'#ffd23a':'#ff7a59';
+    }
+    yawWarn = yawWarn ? a>7 : a>10;
+    if (yawWarn) msgs.push('↔️ '+txt);
+  }
+  const pill=$('#distPill'), on=live && msgs.length>0;
+  pill.style.display=on?'block':'none'; if (on) pill.innerHTML=msgs.join('<br>');
 }
 
 /* 매 프레임: 실시간 점, 확인 화면, 기록 */
@@ -612,6 +635,7 @@ async function calibrateMore(){
 }
 function finishCalib(){
   model=fit(samples); calibSize=[W(),H()];
+  { const ys=samples.map(s=>s.yaw||0).sort((a,b)=>a-b); model.yaw0=ys[ys.length>>1] }
   saveNative();
   fx.reset(); fy.reset();
   const e=model.err; // 화면 높이 대비 오차
