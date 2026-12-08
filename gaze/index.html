@@ -717,7 +717,7 @@ $('#gQuit').onclick=()=>{ if (G.on) gameOver(); else show('menu') };
 $('#pickApps').onclick=()=>{
   if (!NATIVE){ toast('이 기능은 안드로이드 앱(APK)에서만 돼요. 브라우저는 다른 앱으로 가면 카메라가 꺼져요.'); return }
   if (!model){ toast('먼저 보정해 주세요.'); return }
-  GazeNative.startFloating();
+  GazeNative.startFloating(!!$('#optDot').checked);
 };
 if (!NATIVE) $('#appsSub').textContent='안드로이드 앱(APK) 전용 기능이에요.';
 
