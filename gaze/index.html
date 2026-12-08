@@ -104,6 +104,34 @@ h2{font-size:22px;line-height:1.3;margin:0}
 .legend i{flex:0 0 120px;height:8px;border-radius:99px;background:linear-gradient(90deg,#2a6cff,#22d3c5,#7ad84a,#ffd23a,#ff3b2f)}
 .span-hi{background:rgba(255,91,58,.18);border-radius:4px}
 
+/* 미니게임 */
+#game{background:linear-gradient(#8fd0ff,#c9ecff 14%,#7cc46a 14%,#5aa850);color:#fff}
+.gboard{position:absolute;left:0;right:0;top:calc(var(--st) + 56px);bottom:calc(var(--sb) + 64px);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr)}
+.gcell{position:relative;overflow:hidden;border-radius:18px;margin:5px;transition:background .12s}
+.gcell.look{background:rgba(255,255,255,.22)}
+.gcell .hole{position:absolute;left:14%;right:14%;bottom:8%;height:16%;border-radius:50%;background:radial-gradient(#203b1f 55%,#2f5a2b);z-index:2}
+.gcell .pit{position:absolute;left:0;right:0;top:0;bottom:16%;overflow:hidden;z-index:3}
+.who{position:absolute;left:50%;bottom:0;height:88%;aspect-ratio:60/100;transform:translate(-50%,105%);transition:transform .2s ease-out}
+.who svg{width:100%;height:100%;display:block}
+.gcell.up .who{transform:translate(-50%,0)}
+.gcell.dead .who{transform:translate(-50%,30%) rotate(80deg);opacity:0;transition:transform .35s ease-in,opacity .45s ease .25s}
+.who .ex{display:none}.gcell.dead .who .ex{display:inline}.gcell.dead .who .eo{display:none}
+.gcell .ring{position:absolute;left:50%;top:50%;width:78%;aspect-ratio:1;transform:translate(-50%,-56%);border-radius:50%;z-index:4;pointer-events:none;
+ background:conic-gradient(#ff3b2f calc(var(--p,0)*360deg),rgba(255,255,255,.25) 0);
+ -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));mask:radial-gradient(farthest-side,transparent calc(100% - 7px),#000 calc(100% - 6px));opacity:0;transition:opacity .1s}
+.gcell.aim .ring{opacity:1}
+.gcell .pop{position:absolute;left:50%;top:30%;transform:translate(-50%,0);font-weight:900;font-size:26px;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.5);z-index:5;animation:popup .7s ease-out forwards;pointer-events:none}
+@keyframes popup{to{transform:translate(-50%,-50px);opacity:0}}
+.ghud{position:absolute;left:12px;right:12px;top:calc(var(--st) + 10px);display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:18px;color:#17181c}
+.ghud span{background:rgba(255,255,255,.8);border-radius:99px;padding:4px 14px;font-variant-numeric:tabular-nums}
+#gQuit{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 10px);min-height:42px;border-radius:99px;background:rgba(23,24,28,.75);color:#fff;border-color:transparent;font-size:14px}
+#gOver{position:absolute;inset:0;background:rgba(10,12,16,.6);display:none;align-items:center;justify-content:center;z-index:40;padding:24px}
+#gOver.on{display:flex}
+#gOver .card{background:#fff;color:var(--ink);border-radius:22px;padding:22px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;text-align:center}
+#gOver .score{font-size:46px;font-weight:900;color:var(--acc);line-height:1.1}
+#gCount{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:96px;font-weight:900;color:#fff;text-shadow:0 4px 18px rgba(0,0,0,.4);z-index:35;pointer-events:none}
+#gCount.on{display:flex}
+
 #toast{position:fixed;left:50%;top:calc(var(--st) + 14px);transform:translateX(-50%);background:#17181c;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;z-index:99;opacity:0;transition:opacity .25s;pointer-events:none;max-width:90%;text-align:center}
 #toast.on{opacity:1}
 </style>
@@ -167,12 +195,29 @@ h2{font-size:22px;line-height:1.3;margin:0}
   <div class="col">
     <button class="choice" id="pickText"><span class="ic">📖</span><div><b>글 읽기</b><span>짧은 글을 읽어요. 어느 문장에 오래 머물렀는지도 알려줘요.</span></div></button>
     <label class="btn choice" id="pickPhotoLbl"><span class="ic">🖼️</span><div><b>내 사진 보기</b><span>앨범에서 사진을 골라 둘러봐요.</span></div><input type="file" accept="image/*" id="pickPhoto" hidden></label>
+    <button class="choice" id="pickGame"><span class="ic">🎯</span><div><b>눈빛 미니게임</b><span>9칸에 사람이 나타나면 바라봐서 쓰러뜨려요. 30초 동안 몇 명?</span></div></button>
+    <button class="choice" id="pickApps"><span class="ic">📱</span><div><b>다른 앱에서 기록 (ON/OFF)</b><span id="appsSub">떠 있는 버튼으로 켜고 끄면, 그동안 본 곳을 다른 앱 위에 히트맵으로 보여줘요.</span></div></button>
   </div>
   <label class="toggle">보는 동안 내 시선 점 보이기 <input type="checkbox" id="optDot"></label>
   <div class="grow"></div>
   <button id="btnRecal2">보정 다시 하기</button>
   <p class="note" id="demoNote" hidden>데모 모드: 카메라 대신 손가락·마우스 위치를 시선으로 써요.</p>
 </div></section>
+
+<!-- 7. 미니게임 -->
+<section class="screen" id="game">
+  <div class="ghud"><span>🎯 <b id="gScore">0</b></span><span>⏱ <b id="gTime">30</b></span><span>놓침 <b id="gMiss">0</b></span></div>
+  <div class="gboard" id="gboard"></div>
+  <div id="gCount"></div>
+  <button id="gQuit">그만하기</button>
+  <div id="gOver"><div class="card">
+    <div class="note">쓰러뜨린 사람</div>
+    <div class="score" id="goScore">0</div>
+    <div id="goMeta" class="note"></div>
+    <div id="goBest" style="font-weight:700"></div>
+    <div class="row"><button id="goMenu">메뉴</button><button class="pri" id="goAgain">다시 하기</button></div>
+  </div></div>
+</section>
 
 <!-- 6. 보기 + 결과 -->
 <section class="screen" id="view">
@@ -200,6 +245,7 @@ const DEMO = new URLSearchParams(location.search).has('demo');
 const video = $('#video');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const W = () => innerWidth, H = () => innerHeight;
+const NATIVE = !!window.GazeNative; // 안드로이드 앱(APK) 안에서 열렸는지
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3000)}
 function show(id){for(const s of document.querySelectorAll('.screen'))s.classList.toggle('on',s.id===id);video.classList.toggle('preview',id==='setup');mode=id}
 
@@ -213,6 +259,7 @@ let faceOk = 0;
 let files=null, makeOpts=null, engine='', detErr=0, frames=0;
 async function loadEngine(){
   if (DEMO){ $('#loadState').textContent='데모 모드예요.'; $('#btnStart').disabled=false; $('#btnStart').textContent='데모 시작'; return }
+  if (NATIVE){ lm='native'; engine='앱'; $('#loadState').textContent='준비됐어요.'; $('#btnStart').disabled=false; return }
   try{
     files = await FilesetResolver.forVisionTasks(new URL('./lib/wasm', location.href).href);
     const opts = d => ({baseOptions:{modelAssetPath:'./models/face_landmarker.task',delegate:d},runningMode:'VIDEO',numFaces:1,outputFaceBlendshapes:true,outputFacialTransformationMatrixes:true});
@@ -229,7 +276,11 @@ async function loadEngine(){
 loadEngine();
 
 /* ---------- 카메라 ---------- */
+// 앱(APK)에서는 카메라·인식을 안드로이드가 하고, 결과만 여기로 보내줘요
+window.__gazeFrame = f => { frames++; onFrame(f, performance.now()) };
+window.__gazeCamError = msg => toast(msg||'카메라를 켤 수 없어요.');
 async function startCam(){
+  if (NATIVE){ GazeNative.startCamera(); stream=true; video.style.display='none'; return true }
   if (!navigator.mediaDevices?.getUserMedia){ toast('이 브라우저에서는 카메라를 쓸 수 없어요.'); return false }
   try{
     stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
@@ -376,7 +427,7 @@ function onFrame(f, now){
 /* 매 프레임: 실시간 점, 확인 화면, 기록 */
 const gdot=$('#gdot');
 function tick(g,dt){
-  const showDot = g && (mode==='check' || (mode==='view' && rec.on && $('#optDot').checked));
+  const showDot = g && (mode==='check' || mode==='game' || (mode==='view' && rec.on && $('#optDot').checked));
   gdot.style.display = showDot ? 'block' : 'none';
   if (showDot) gdot.style.transform=`translate(${g[0]}px,${g[1]}px)`;
   if (mode==='check' && g){
@@ -384,6 +435,7 @@ function tick(g,dt){
     document.querySelectorAll('#grid9 div').forEach((d,i)=>d.classList.toggle('hot',i===r*3+c));
   }
   if (mode==='view' && rec.on) record(g,dt);
+  if (mode==='game') gameTick(g,dt);
 }
 
 /* ---------- 화면 흐름 ---------- */
@@ -424,6 +476,7 @@ async function calibrate(){
   const per=new Set(samples.map(s=>s.pt)).size;
   if (samples.length<80 || per<10){ toast('얼굴이 잘 안 보였어요. 다시 해 볼게요.'); show('setup'); return }
   model=fit(samples); calibSize=[W(),H()];
+  if (NATIVE) try{ GazeNative.saveModel(JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,err:model.err,w:W(),h:H()})) }catch(e){}
   fx.reset(); fy.reset();
   const e=model.err; // 화면 높이 대비 오차
   $('#accLabel').textContent = e<.12 ? '정확도: 좋아요 👍' : e<.22 ? '정확도: 보통이에요 🙂' : '정확도: 조금 낮아요 — 다시 보정해 보세요';
@@ -567,6 +620,106 @@ function showResult(){
 $('#btnFold').onclick=()=>{const r=$('#result');r.classList.toggle('min');$('#btnFold').textContent=r.classList.contains('min')?'펼치기':'접기'};
 $('#btnAgain').onclick=()=>startView(current);
 $('#btnMenu').onclick=()=>show('menu');
+
+/* ---------- 눈빛 미니게임 ---------- */
+const SHIRTS=['#3b6fe0','#e0533b','#2a9d6f','#9b51e0','#f2a516','#e04d9b'];
+function personSVG(c){
+  return `<svg viewBox="0 0 60 100" aria-hidden="true">
+  <rect x="18" y="62" width="9" height="34" rx="4" fill="#33363f"/><rect x="33" y="62" width="9" height="34" rx="4" fill="#33363f"/>
+  <rect x="6" y="40" width="9" height="26" rx="4.5" fill="${c}" transform="rotate(-14 10 42)"/><rect x="45" y="40" width="9" height="26" rx="4.5" fill="${c}" transform="rotate(14 50 42)"/>
+  <rect x="14" y="36" width="32" height="34" rx="10" fill="${c}"/>
+  <circle cx="30" cy="20" r="16" fill="#f4c9a1"/><path d="M14 18 Q16 2 30 3 Q45 3 46 18 Q40 10 30 11 Q20 10 14 18Z" fill="#3a2a22"/>
+  <g class="eo"><circle cx="24" cy="21" r="2.4" fill="#222"/><circle cx="36" cy="21" r="2.4" fill="#222"/><path d="M25 28 Q30 31 35 28" stroke="#222" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>
+  <g class="ex" stroke="#222" stroke-width="2" stroke-linecap="round"><path d="M21 18 l6 6 M27 18 l-6 6 M33 18 l6 6 M39 18 l-6 6"/><path d="M25 30 Q30 27 35 30" fill="none"/></g></svg>`;
+}
+const GDUR=30000, DWELL=450;
+const G={on:false,t:0,score:0,miss:0,spawn:0,count:0,cells:[],look:-1};
+(function buildBoard(){
+  const b=$('#gboard');
+  for (let i=0;i<9;i++){
+    const c=document.createElement('div'); c.className='gcell';
+    c.innerHTML='<div class="pit"><div class="who"></div></div><div class="hole"></div><div class="ring"></div>';
+    b.appendChild(c);
+    G.cells.push({el:c,who:c.querySelector('.who'),alive:false,life:0,dwell:0});
+  }
+})();
+function cellAt(g){
+  const r=$('#gboard').getBoundingClientRect();
+  // 판 바깥을 보면 가장 가까운 칸으로 쳐요
+  const c=Math.max(0,Math.min(2,Math.floor((g[0]-r.left)/r.width*3))), rr=Math.max(0,Math.min(2,Math.floor((g[1]-r.top)/r.height*3)));
+  return rr*3+c;
+}
+async function gameStart(){
+  if (!model){ toast('먼저 보정해 주세요.'); return }
+  show('game'); $('#gOver').classList.remove('on');
+  Object.assign(G,{on:false,t:0,score:0,miss:0,spawn:400,count:3,look:-1});
+  for (const c of G.cells){ c.alive=false; c.dwell=0; c.el.className='gcell' }
+  $('#gScore').textContent=0; $('#gMiss').textContent=0; $('#gTime').textContent=30;
+  try{ wake=await navigator.wakeLock?.request('screen') }catch(e){}
+  const cd=$('#gCount'); cd.classList.add('on');
+  for (const n of ['3','2','1']){ if (mode!=='game') return; cd.textContent=n; await sleep(700) }
+  cd.classList.remove('on'); fx.reset(); fy.reset(); G.on=true;
+}
+function spawnOne(){
+  const free=G.cells.map((c,i)=>i).filter(i=>!G.cells[i].alive && !G.cells[i].el.classList.contains('dead') && i!==G.look);
+  if (!free.length) return;
+  const i=free[Math.floor(Math.random()*free.length)], c=G.cells[i], k=G.t/GDUR;
+  c.who.innerHTML=personSVG(SHIRTS[Math.floor(Math.random()*SHIRTS.length)]);
+  c.alive=true; c.dwell=0; c.life=2600-1100*k;
+  c.el.className='gcell'; void c.el.offsetWidth; c.el.classList.add('up');
+}
+function popText(c,t){const p=document.createElement('div');p.className='pop';p.textContent=t;c.el.appendChild(p);setTimeout(()=>p.remove(),700)}
+function gameTick(g,dt){
+  G.look = g ? cellAt(g) : -1;
+  G.cells.forEach((c,i)=>c.el.classList.toggle('look',i===G.look));
+  if (!G.on) return;
+  G.t+=dt;
+  $('#gTime').textContent=Math.max(0,Math.ceil((GDUR-G.t)/1000));
+  const k=G.t/GDUR, alive=G.cells.filter(c=>c.alive).length;
+  G.spawn-=dt;
+  if (G.spawn<=0 && alive<(k<.4?2:3)){ spawnOne(); G.spawn=1100-500*k }
+  G.cells.forEach((c,i)=>{
+    if (!c.alive) return;
+    c.life-=dt;
+    if (i===G.look) c.dwell+=dt; else c.dwell=Math.max(0,c.dwell-dt*1.5);
+    c.el.style.setProperty('--p',Math.min(1,c.dwell/DWELL));
+    c.el.classList.toggle('aim',c.dwell>0);
+    if (c.dwell>=DWELL){
+      c.alive=false; G.score++; $('#gScore').textContent=G.score;
+      c.el.classList.remove('aim'); c.el.classList.add('dead'); popText(c,'+1');
+      navigator.vibrate?.(30);
+      setTimeout(()=>{c.el.className='gcell'},600);
+    } else if (c.life<=0){
+      c.alive=false; G.miss++; $('#gMiss').textContent=G.miss;
+      c.el.classList.remove('up','aim');
+    }
+  });
+  if (G.t>=GDUR) gameOver();
+}
+function gameOver(){
+  G.on=false; wake?.release?.().catch(()=>{}); wake=null;
+  for (const c of G.cells){ c.alive=false; c.el.classList.remove('up','aim') }
+  const best=Math.max(G.score, +localStorage.getItem('gazeBest')||0);
+  const isNew=G.score>0 && G.score>=best && G.score>(+localStorage.getItem('gazeBest')||0);
+  localStorage.setItem('gazeBest',best);
+  $('#goScore').textContent=G.score+'명';
+  const tot=G.score+G.miss;
+  $('#goMeta').textContent=`놓친 사람 ${G.miss}명 · 명중률 ${tot?Math.round(G.score/tot*100):0}%`;
+  $('#goBest').textContent=isNew?'🏆 새 최고 기록!':`최고 기록 ${best}명`;
+  $('#gOver').classList.add('on');
+}
+$('#pickGame').onclick=gameStart;
+$('#goAgain').onclick=gameStart;
+$('#goMenu').onclick=()=>show('menu');
+$('#gQuit').onclick=()=>{ if (G.on) gameOver(); else show('menu') };
+
+/* ---------- 다른 앱에서 기록 (APK 전용) ---------- */
+$('#pickApps').onclick=()=>{
+  if (!NATIVE){ toast('이 기능은 안드로이드 앱(APK)에서만 돼요. 브라우저는 다른 앱으로 가면 카메라가 꺼져요.'); return }
+  if (!model){ toast('먼저 보정해 주세요.'); return }
+  GazeNative.startFloating();
+};
+if (!NATIVE) $('#appsSub').textContent='안드로이드 앱(APK) 전용 기능이에요.';
 
 if (DEMO){ $('#btnStart').disabled=false }
 </script>
