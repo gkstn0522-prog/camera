@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#14161c">
+<title>눈빛 저격수</title>
+<link rel="icon" href="../../icon-192.png">
+<style>
+:root{--acc:#ff5b3a;--ink:#17181c;--mute:#686a72;--line:#e4e2dd;--card:#f6f5f2;--ok:#1f8a70;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#14161c}
+body{font:16px/1.55 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;color:#f3f1ec;-webkit-user-select:none;user-select:none}
+button{font:inherit;cursor:pointer;min-height:48px;border-radius:14px;border:1px solid #3a3d44;background:#2a2c32;color:#f3f1ec;padding:0 18px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.45}
+.screen{position:fixed;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+.pad{padding:calc(var(--st) + 26px) 22px calc(var(--sb) + 22px);display:flex;flex-direction:column;gap:14px;height:100%;overflow:auto}
+h1{font-size:30px;margin:0;line-height:1.2}
+.lead{color:#b9bac0;margin:0}
+.grow{flex:1}
+.card{background:#1d1f25;border:1px solid #2c2f36;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card b{font-size:15px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.seg button{min-height:64px;flex-direction:column;gap:0;font-size:15px}
+.seg button span{font-weight:400;font-size:12px;color:#b9bac0}
+.seg button.on{background:#3a2420;border-color:var(--acc)}
+.tog{display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.tog input{width:22px;height:22px;accent-color:var(--acc)}
+.warn{background:#3a2a1c;border-color:#7a4f22}
+.note{font-size:13px;color:#9ea0a7}
+a{color:#ffb39f}
+
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;left:12px;right:12px;top:calc(var(--st) + 10px);display:flex;justify-content:space-between;gap:8px;pointer-events:none;font-weight:800}
+.hud span{background:rgba(0,0,0,.55);border-radius:99px;padding:4px 12px;font-variant-numeric:tabular-nums}
+#quit{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + 10px);min-height:40px;border-radius:99px;background:rgba(0,0,0,.55);border-color:transparent;font-size:14px}
+#hint{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 64px);text-align:center;font-weight:700;text-shadow:0 2px 6px #000;pointer-events:none;transition:opacity .5s}
+#count{position:absolute;inset:0;display:none;align-items:center;justify-content:center;font-size:96px;font-weight:900;text-shadow:0 4px 18px #000;pointer-events:none}
+#count.on{display:flex}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#over{position:absolute;inset:0;background:rgba(8,9,12,.72);display:none;align-items:center;justify-content:center;padding:22px;z-index:10}
+#over.on{display:flex}
+#over .box{background:#fff;color:var(--ink);border-radius:22px;padding:22px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px;text-align:center}
+#over .score{font-size:48px;font-weight:900;color:var(--acc);line-height:1.1}
+#over .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#over .stats div{background:var(--card);border-radius:10px;padding:8px 2px;font-size:12px;color:var(--mute)}
+#over .stats b{display:block;font-size:20px;color:var(--ink)}
+#over button{background:var(--card);color:var(--ink);border-color:var(--line)}
+#over button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+</style>
+</head>
+<body>
+
+<section class="screen on" id="intro"><div class="pad">
+  <div style="font-size:48px">🎯</div>
+  <h1>눈빛 저격수</h1>
+  <p class="lead">눈으로 조준하고, <b>눈을 감아서 쏴요.</b> 창문에 나타나는 강도를 맞히고, 손 든 시민은 쏘면 안 돼요!</p>
+
+  <div class="card warn" id="needCal" hidden>
+    <b>먼저 보정이 필요해요</b>
+    <div class="note">'너 어디 보냐?'에서 한 보정을 그대로 써요. 보정하고 메뉴에서 다시 이 게임을 누르면 돼요.</div>
+    <button onclick="location.href='../../gaze/index.html'">보정하러 가기</button>
+  </div>
+
+  <div class="card">
+    <b>발사 방법</b>
+    <div class="seg" id="fireSeg">
+      <button data-v="hold">😑 꾹 감기<span>양쪽 눈 0.3초</span></button>
+      <button data-v="wink">😉 윙크<span>한쪽 눈만 감기</span></button>
+    </div>
+    <label class="tog">조준 보정 (근처 강도에 자동으로 맞춰줘요) <input type="checkbox" id="optAssist"></label>
+    <label class="tog">소리 <input type="checkbox" id="optSound"></label>
+  </div>
+  <div class="card">
+    <b>방법</b>
+    <div class="note">🦹 줄무늬 옷 + 복면 = 강도 (+100, 연속으로 맞히면 보너스)<br>🙋 손 든 사람 = 시민 (쏘면 −150)<br>60초 동안 최대한 많이 잡아요. 평소 깜빡임은 발사되지 않게 짧은 깜빡임은 무시해요.</div>
+  </div>
+  <div class="grow"></div>
+  <p class="note" id="state"></p>
+  <button class="pri" id="btnGo">작전 시작</button>
+  <button onclick="location.href='../../gaze/index.html'">← 너 어디 보냐? 메뉴</button>
+</div></section>
+
+<section class="screen" id="game">
+  <canvas id="cv"></canvas>
+  <div id="flash"></div>
+  <div class="hud"><span>💰 <b id="hScore">0</b></span><span>⏱ <b id="hTime">60</b></span><span>🔥 x<b id="hCombo">0</b></span></div>
+  <div id="hint"></div>
+  <div id="count"></div>
+  <button id="quit">그만하기</button>
+  <div id="over"><div class="box">
+    <div class="note" style="color:var(--mute)">작전 결과</div>
+    <div class="score" id="oScore">0</div>
+    <div class="stats">
+      <div><b id="oHit">0</b>잡은 강도</div>
+      <div><b id="oEsc">0</b>놓친 강도</div>
+      <div><b id="oCiv">0</b>시민 오사</div>
+    </div>
+    <div class="note" id="oAcc" style="color:var(--mute)"></div>
+    <div id="oBest" style="font-weight:800"></div>
+    <div class="row"><button id="oMenu">설정</button><button class="pri" id="oAgain">다시 하기</button></div>
+  </div></div>
+</section>
+
+<script type="module">
+import {NATIVE, loadModel, predict, OneEuro, startGaze} from '../core.js';
+
+const $ = s => document.querySelector(s);
+const DEMO = new URLSearchParams(location.search).has('demo');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const show = id => { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id===id) };
+
+/* ---------- 설정 ---------- */
+const CFG = Object.assign({fire:'hold', assist:true, sound:true}, JSON.parse(localStorage.getItem('sniperCfg')||'{}'));
+function saveCfg(){ localStorage.setItem('sniperCfg', JSON.stringify(CFG)) }
+function paintCfg(){
+  document.querySelectorAll('#fireSeg button').forEach(b => b.classList.toggle('on', b.dataset.v===CFG.fire));
+  $('#optAssist').checked = CFG.assist; $('#optSound').checked = CFG.sound;
+}
+$('#fireSeg').onclick = e => { const b=e.target.closest('button'); if (b){ CFG.fire=b.dataset.v; saveCfg(); paintCfg() } };
+$('#optAssist').onchange = e => { CFG.assist=e.target.checked; saveCfg() };
+$('#optSound').onchange = e => { CFG.sound=e.target.checked; saveCfg() };
+paintCfg();
+
+let model = DEMO ? {demo:true} : loadModel();
+if (!model){ $('#needCal').hidden=false; $('#btnGo').disabled=true }
+if (DEMO) $('#state').textContent='데모 모드: 손가락/마우스로 조준, 화면을 탭하면 발사해요.';
+
+/* ---------- 시선 → 조준점, 눈 감기 → 발사 ---------- */
+const cv=$('#cv'), ctx=cv.getContext('2d');
+let W=0, H=0, DPR=1;
+const fx=new OneEuro(0.8,0.004), fy=new OneEuro(0.8,0.004);
+let aim=null, hist=[], faceSeen=0, closedSince=null, firedThisClose=false, started=false;
+
+function onFrame(f, now){
+  if (!f.face){ closedSince=null; firedThisClose=false; if (now-faceSeen>800) aim=null; return }
+  faceSeen=now;
+  const bl=f.bl ?? f.blink, br=f.br ?? f.blink;
+  const closed = CFG.fire==='hold' ? (bl>.5 && br>.5) : ((bl>.55 && br<.3) || (br>.55 && bl<.3));
+  const open = bl<.35 && br<.35;
+  const HOLD = CFG.fire==='hold' ? 300 : 140; // 평소 깜빡임(0.1~0.15초)은 무시
+  if (closed){
+    if (closedSince===null) closedSince=now;
+    if (!firedThisClose && now-closedSince>=HOLD){ firedThisClose=true; fire(aimAt(closedSince-120)) }
+  } else if (open){ closedSince=null; firedThisClose=false }
+  // 눈을 감는 중엔 조준점을 멈춰 둬요 (감은 눈으로는 시선을 알 수 없어서)
+  if (closedSince!==null || f.blink>.45 || !model || model.demo) return;
+  const p=predict(model, f.v);
+  const x=Math.max(0,Math.min(W,p[0]*W)), y=Math.max(0,Math.min(H,p[1]*H));
+  aim=[fx.f(x,now), fy.f(y,now)];
+  hist.push([now, aim[0], aim[1]]); while (hist.length && hist[0][0]<now-1000) hist.shift();
+}
+function aimAt(t){ for (let i=hist.length-1;i>=0;i--) if (hist[i][0]<=t) return [hist[i][1],hist[i][2]]; return aim }
+
+let camOn=false;
+async function ensureCam(){
+  if (camOn || DEMO) return true;
+  try{ await startGaze(onFrame); camOn=true; return true }
+  catch(e){ $('#state').textContent='카메라를 켤 수 없어요. 권한을 확인해 주세요.'; return false }
+}
+if (DEMO){
+  const mv=e=>{ aim=[e.clientX,e.clientY] };
+  addEventListener('pointermove', mv);
+  cv.addEventListener('pointerdown', e=>{ mv(e); fire(aim) });
+}
+
+/* ---------- 소리 ---------- */
+let ac=null;
+function bang(){
+  if (!CFG.sound) return;
+  try{
+    ac = ac || new (window.AudioContext||window.webkitAudioContext)();
+    const n=ac.sampleRate*0.35, buf=ac.createBuffer(1,n,ac.sampleRate), d=buf.getChannelData(0);
+    for (let i=0;i<n;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/n,4);
+    const src=ac.createBufferSource(); src.buffer=buf;
+    const lp=ac.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=1800;
+    const g=ac.createGain(); g.gain.value=.9;
+    src.connect(lp).connect(g).connect(ac.destination); src.start();
+  }catch(e){}
+}
+
+/* ---------- 장면 ---------- */
+let bg=null, wins=[];
+function layout(){
+  DPR=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight;
+  cv.width=W*DPR; cv.height=H*DPR;
+  const top=H*.16, bot=H*.97, left=W*.07, right=W*.93, cols=3, rows=4;
+  const cw=(right-left)/cols, ch=(bot-top)/rows;
+  const keep=wins; wins=[];
+  for (let r=0;r<rows;r++) for (let c=0;c<cols;c++){
+    const w=cw*.74, h=ch*.74;
+    wins.push({x:left+c*cw+(cw-w)/2, y:top+r*ch+(ch-h)*.4, w, h, t:keep[r*cols+c]?.t||null});
+  }
+  // 배경은 한 번만 그려 둬요
+  bg=document.createElement('canvas'); bg.width=cv.width; bg.height=cv.height;
+  const b=bg.getContext('2d'); b.scale(DPR,DPR);
+  const sky=b.createLinearGradient(0,0,0,H*.3); sky.addColorStop(0,'#2b2f5a'); sky.addColorStop(1,'#e2875f');
+  b.fillStyle=sky; b.fillRect(0,0,W,H);
+  b.fillStyle='#1f2238';
+  let x=0, seed=7; const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+  while (x<W){ const w=30+rnd()*60, h=H*(.08+rnd()*.12); b.fillRect(x,H*.2-h+H*.06,w,h+H); x+=w+4 }
+  const fx0=W*.03, fy0=H*.12;
+  b.fillStyle='#8b4a3c'; b.fillRect(fx0,fy0,W-fx0*2,H);
+  b.strokeStyle='rgba(0,0,0,.12)'; b.lineWidth=1;
+  for (let yy=fy0; yy<H; yy+=12){ b.beginPath(); b.moveTo(fx0,yy); b.lineTo(W-fx0,yy); b.stroke() }
+  b.fillStyle='#5e2f27'; b.fillRect(fx0-6,fy0-10,W-fx0*2+12,14);
+  for (const w of wins){
+    b.fillStyle='#e8dccb'; b.fillRect(w.x-5,w.y-5,w.w+10,w.h+10);
+    b.fillStyle='#1b2533'; b.fillRect(w.x,w.y,w.w,w.h);
+    b.fillStyle='rgba(255,255,255,.06)'; b.fillRect(w.x,w.y,w.w*.45,w.h);
+    b.fillStyle='#c9b9a3'; b.fillRect(w.x-8,w.y+w.h+3,w.w+16,7);
+  }
+}
+addEventListener('resize', layout); layout();
+
+function person(c, w, t){
+  // 창문 안에서 아래에서 올라오는 사람. t.type: robber(강도) | civ(시민)
+  const s=w.w, cx=w.x+w.w/2;
+  let rise=Math.min(1,t.age/200);
+  if (t.state==='leave') rise=Math.max(0,1-t.anim/250);
+  const baseY=w.y+w.h, headR=s*.15, y0=baseY-(headR*2+s*.38)*rise + (1-rise)*s*.1;
+  c.save(); c.beginPath(); c.rect(w.x,w.y,w.w,w.h); c.clip();
+  if (t.state==='down'){ c.translate(cx, baseY); c.rotate(Math.min(1.3,t.anim/250)); c.translate(-cx,-baseY); c.globalAlpha=Math.max(0,1-t.anim/550) }
+  const hy=y0+headR, by=hy+headR*.9;
+  if (t.type==='civ'){
+    c.strokeStyle='#f2c9a0'; c.lineWidth=s*.07; c.lineCap='round';
+    c.beginPath(); c.moveTo(cx-s*.17,by+s*.06); c.lineTo(cx-s*.3,by-s*.22); c.moveTo(cx+s*.17,by+s*.06); c.lineTo(cx+s*.3,by-s*.22); c.stroke();
+    c.fillStyle='#ffd23a';
+  } else {
+    c.fillStyle='#222';
+  }
+  c.beginPath(); c.roundRect(cx-s*.2, by, s*.4, s*.5, s*.08); c.fill();
+  if (t.type==='robber'){ c.fillStyle='#eee'; for (let i=0;i<4;i++) c.fillRect(cx-s*.2, by+s*.06+i*s*.1, s*.4, s*.045) }
+  c.fillStyle='#f2c9a0'; c.beginPath(); c.arc(cx,hy,headR,0,Math.PI*2); c.fill();
+  if (t.type==='robber'){
+    c.fillStyle='#1b1b1b'; c.beginPath(); c.arc(cx,hy-headR*.15,headR*1.02,Math.PI,0); c.fill();
+    c.fillRect(cx-headR*1.05,hy-headR*.32,headR*2.1,headR*.42);
+    c.fillStyle='#fff'; c.beginPath(); c.arc(cx-headR*.38,hy-headR*.12,headR*.15,0,7); c.arc(cx+headR*.38,hy-headR*.12,headR*.15,0,7); c.fill();
+    c.strokeStyle='#5a2a1a'; c.lineWidth=2; c.beginPath(); c.moveTo(cx-headR*.3,hy+headR*.45); c.lineTo(cx+headR*.3,hy+headR*.4); c.stroke();
+  } else {
+    c.fillStyle='#5a3a2a'; c.beginPath(); c.arc(cx,hy-headR*.2,headR*1.02,Math.PI,0); c.fill();
+    c.fillStyle='#222'; c.beginPath(); c.arc(cx-headR*.38,hy,headR*.12,0,7); c.arc(cx+headR*.38,hy,headR*.12,0,7); c.fill();
+    c.beginPath(); c.ellipse(cx,hy+headR*.45,headR*.16,headR*.22,0,0,7); c.fill();
+  }
+  if (t.state==='down'){ c.font=`${s*.22}px sans-serif`; c.textAlign='center'; c.fillText('💫',cx,hy-headR*1.2) }
+  c.restore();
+}
+
+/* ---------- 게임 ---------- */
+const DUR=60000;
+const G={on:false,t:0,score:0,combo:0,hit:0,esc:0,civ:0,shots:0,spawn:0,fx:[],holes:[],shake:0};
+function targetPos(w){ const s=w.w; return [w.x+w.w/2, w.y+w.h-s*.38] }
+function fire(pt){
+  if (!G.on || !pt) return;
+  const now=performance.now();
+  if (now-(G.lastShot||0)<350) return;
+  G.lastShot=now; G.shots++;
+  bang(); navigator.vibrate?.(40);
+  const fl=$('#flash'); fl.style.transition='none'; fl.style.opacity=.55; requestAnimationFrame(()=>{fl.style.transition='opacity .25s'; fl.style.opacity=0});
+  G.shake=10;
+  // 맞았는지: 사람 몸 근처면 명중. 조준 보정이 켜져 있으면 좀 더 넓게 봐줘요
+  let best=null, bd=1e9;
+  for (const w of wins){ const t=w.t; if (!t||t.state!=='up') continue;
+    const [cx,cy]=targetPos(w), d=Math.hypot(pt[0]-cx,pt[1]-cy), r=w.w*(CFG.assist?.75:.42);
+    if (d<r && d<bd){ bd=d; best=w } }
+  if (!best){ G.combo=0; G.holes.push({x:pt[0],y:pt[1],t:now}); popup(pt,'빗나감','#ddd'); hud(); return }
+  const t=best.t; t.state='down'; t.anim=0;
+  const [cx,cy]=targetPos(best);
+  if (t.type==='robber'){ G.hit++; G.combo++; const gain=100+(G.combo-1)*20; G.score+=gain; popup([cx,cy-best.w*.4],`+${gain}`,'#ffd23a') }
+  else { G.civ++; G.combo=0; G.score-=150; popup([cx,cy-best.w*.4],'시민이에요! −150','#ff6b6b'); navigator.vibrate?.([60,40,60]) }
+  hud();
+}
+function popup(p,txt,col){ G.fx.push({x:p[0],y:p[1],txt,col,t:performance.now()}) }
+function hud(){ $('#hScore').textContent=G.score; $('#hCombo').textContent=G.combo; $('#hTime').textContent=Math.max(0,Math.ceil((DUR-G.t)/1000)) }
+
+function spawn(){
+  const free=wins.filter(w=>!w.t); if (!free.length) return;
+  const w=free[Math.floor(Math.random()*free.length)], k=G.t/DUR;
+  w.t={type:Math.random()<.25?'civ':'robber', age:0, life:2600-1200*k, state:'up', anim:0};
+}
+function update(dt){
+  if (!G.on) return;
+  G.t+=dt;
+  const k=G.t/DUR, alive=wins.filter(w=>w.t&&w.t.state==='up').length;
+  G.spawn-=dt;
+  if (G.spawn<=0 && alive<(k<.3?2:k<.7?3:4)){ spawn(); G.spawn=1100-550*k }
+  for (const w of wins){ const t=w.t; if (!t) continue;
+    t.age+=dt;
+    if (t.state==='up' && t.age>t.life){ t.state='leave'; t.anim=0; if (t.type==='robber'){ G.esc++; G.combo=0; hud() } }
+    else if (t.state!=='up'){ t.anim+=dt; if (t.anim>(t.state==='down'?600:260)) w.t=null }
+  }
+  hud();
+  if (G.t>=DUR) end();
+}
+
+function draw(now){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  let sx=0, sy=0; if (G.shake>0){ sx=(Math.random()-.5)*G.shake; sy=(Math.random()-.5)*G.shake; G.shake*=.85; if (G.shake<.5) G.shake=0 }
+  ctx.save(); ctx.translate(sx,sy);
+  ctx.drawImage(bg,0,0,W,H);
+  for (const w of wins) if (w.t) person(ctx,w,w.t);
+  G.holes=G.holes.filter(h=>now-h.t<1500);
+  for (const h of G.holes){ ctx.globalAlpha=1-(now-h.t)/1500; ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(h.x,h.y,4,0,7); ctx.fill(); ctx.strokeStyle='#555'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(h.x,h.y,7,0,7); ctx.stroke(); ctx.globalAlpha=1 }
+  ctx.restore();
+  // 스코프
+  const R=Math.min(W,H)*.17;
+  if (aim){
+    const [x,y]=aim;
+    ctx.fillStyle='rgba(0,0,0,.42)';
+    ctx.beginPath(); ctx.rect(0,0,W,H); ctx.arc(x,y,R,0,Math.PI*2,true); ctx.fill('evenodd');
+    ctx.strokeStyle='#0b0b0b'; ctx.lineWidth=8; ctx.beginPath(); ctx.arc(x,y,R,0,7); ctx.stroke();
+    ctx.strokeStyle='rgba(20,20,20,.85)'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.moveTo(x-R,y); ctx.lineTo(x-8,y); ctx.moveTo(x+8,y); ctx.lineTo(x+R,y); ctx.moveTo(x,y-R); ctx.lineTo(x,y-8); ctx.moveTo(x,y+8); ctx.lineTo(x,y+R); ctx.stroke();
+    ctx.fillStyle='#ff2d2d'; ctx.beginPath(); ctx.arc(x,y,3,0,7); ctx.fill();
+    // 꾹 감는 중이면 발사까지 남은 정도
+    if (closedSince!==null && !firedThisClose){
+      const p=Math.min(1,(now-closedSince)/(CFG.fire==='hold'?300:140));
+      ctx.strokeStyle='#ff5b3a'; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(x,y,R*.35,-Math.PI/2,-Math.PI/2+p*Math.PI*2); ctx.stroke();
+    }
+  } else if (G.on){
+    ctx.fillStyle='rgba(0,0,0,.5)'; ctx.fillRect(0,0,W,H);
+    ctx.fillStyle='#fff'; ctx.font='700 18px sans-serif'; ctx.textAlign='center'; ctx.fillText('👀 얼굴이 안 보여요',W/2,H/2);
+  }
+  G.fx=G.fx.filter(f=>now-f.t<800);
+  for (const f of G.fx){ const a=(now-f.t)/800; ctx.globalAlpha=1-a; ctx.fillStyle=f.col; ctx.font='900 24px sans-serif'; ctx.textAlign='center';
+    ctx.strokeStyle='#000'; ctx.lineWidth=4; ctx.strokeText(f.txt,f.x,f.y-a*40); ctx.fillText(f.txt,f.x,f.y-a*40); ctx.globalAlpha=1 }
+}
+let lastT=0;
+function loop(now){ requestAnimationFrame(loop); const dt=Math.min(50,now-(lastT||now)); lastT=now; update(dt); if ($('#game').classList.contains('on')) draw(now) }
+requestAnimationFrame(loop);
+
+async function start(){
+  if (!model) return;
+  $('#btnGo').disabled=true;
+  if (!await ensureCam()){ $('#btnGo').disabled=false; return }
+  $('#btnGo').disabled=false;
+  show('game'); layout(); $('#over').classList.remove('on');
+  Object.assign(G,{on:false,t:0,score:0,combo:0,hit:0,esc:0,civ:0,shots:0,spawn:500,fx:[],holes:[]});
+  for (const w of wins) w.t=null;
+  fx.reset(); fy.reset(); hud();
+  try{ await navigator.wakeLock?.request('screen') }catch(e){}
+  const hint=$('#hint'); hint.style.opacity=1;
+  hint.textContent = DEMO ? '탭하면 발사!' : CFG.fire==='hold' ? '눈을 0.3초 꾹 감으면 발사!' : '한쪽 눈을 감으면 발사!';
+  const cd=$('#count'); cd.classList.add('on');
+  for (const n of ['3','2','1']){ cd.textContent=n; await sleep(700) }
+  cd.classList.remove('on'); G.on=true;
+  setTimeout(()=>hint.style.opacity=0, 4000);
+}
+function end(){
+  G.on=false;
+  const best=+localStorage.getItem('sniperBest')||0, isNew=G.score>best && G.score>0;
+  if (isNew) localStorage.setItem('sniperBest', G.score);
+  $('#oScore').textContent=G.score+'점';
+  $('#oHit').textContent=G.hit; $('#oEsc').textContent=G.esc; $('#oCiv').textContent=G.civ;
+  $('#oAcc').textContent=`쏜 총알 ${G.shots}발 · 명중률 ${G.shots?Math.round((G.hit+G.civ)/G.shots*100):0}%`;
+  $('#oBest').textContent=isNew?'🏆 새 최고 기록!':`최고 기록 ${Math.max(best,G.score)}점`;
+  $('#over').classList.add('on');
+}
+$('#btnGo').onclick=start;
+$('#oAgain').onclick=start;
+$('#oMenu').onclick=()=>show('intro');
+$('#quit').onclick=()=>{ if (G.on) end(); else show('intro') };
+</script>
+</body>
+</html>
