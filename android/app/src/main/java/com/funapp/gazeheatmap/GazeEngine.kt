@@ -134,6 +134,8 @@ class GazeEngine(
 class Features(
     val v: DoubleArray,
     val yaw: Double,
+    val bl: Double,
+    val br: Double,
     val blink: Double,
     val eyeW: Double,
     val cx: Double,
@@ -143,6 +145,8 @@ class Features(
         put("face", true)
         put("v", JSONArray().apply { v.forEach { put(it) } })
         put("yaw", yaw)
+        put("bl", bl)
+        put("br", br)
         put("blink", blink)
         put("eyeW", eyeW)
         put("cx", cx)
@@ -211,6 +215,8 @@ class Features(
             return Features(
                 v,
                 fin(yaw),
+                fin(b("eyeBlinkLeft")),
+                fin(b("eyeBlinkRight")),
                 fin((b("eyeBlinkLeft") + b("eyeBlinkRight")) / 2),
                 fin((re.w + le.w) / 2),
                 l[1].x().toDouble(),

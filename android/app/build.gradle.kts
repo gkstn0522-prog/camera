@@ -10,6 +10,9 @@ val copyWeb by tasks.registering(Copy::class) {
         exclude("lib/wasm/**")
         into("gaze")
     }
+    from(rootProject.file("../games")) {
+        into("games")
+    }
     into(webAssets)
 }
 
