@@ -1228,7 +1228,7 @@ async function shareItem(it){
  if(!b){toast('공유할 사진이 이 기기에 없어요');return}
  const f=new File([b],(it.label||'사진').replace(/[\\/:*?"<>|]/g,'').slice(0,30)+'.jpg',{type:b.type||'image/jpeg'});
  try{await navigator.share({files:[f]})}catch(e){if(e&&e.name==='AbortError')return;toast('공유하지 못했어요');return}
- if(it.expires&&!it.pinned){it.status='trash';it.trashed=now();persist(it);render();toast('공유한 사진을 휴지통으로 옮겼어요',()=>{it.status='active';delete it.trashed;persist(it);render();toast('되돌렸어요')})}
+ if(it.expires&&!it.pinned&&act(it)){const id=it.id,ex=it.expires,keep=KEEP_DATA.includes(it.cat);if(keep){it.photoOff=now();it.expires=null;it.rule=offRule(it)}else{it.status='trash';it.trashed=now()}persist(it);render();toast(keep?'공유했어요 · 기록은 남기고 사진만 정리할게요':'공유한 사진을 휴지통으로 옮겼어요',()=>{const x=S.items.find(i=>i.id===id);if(!x)return;if(keep){delete x.photoOff;applyRule(x);x.expires=ex}else{x.status='active';delete x.trashed}persist(x);render();toast('되돌렸어요')})}
 }
 const act=it=>it.status==='active';
 function life(it){
