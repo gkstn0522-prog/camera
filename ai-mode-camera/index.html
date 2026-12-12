@@ -396,6 +396,7 @@ function removeItem(it){S.items=S.items.filter(i=>i!==it);saveLocal();delImg(it.
    const mine=S.items.filter(i=>i._local||pending.has(i.id));
    const mineIds=new Set(mine.map(i=>i.id));
    S.items=mine.concat(cloud.filter(i=>!mineIds.has(i.id))).sort((a,b)=>b.created-a.created);
+   for(const it of S.items)if(migrateKeep(it))cloudSet(it);
    if(!snap.metadata.fromCache){clearTimeout(timer);cloudOK=true;setSync();
     if(first){first=false;setTimeout(()=>{for(const it of S.items)if(it._local&&!ids.has(it.id))cloudSet(it);tick();render()},0)}}
    saveLocal();render();
@@ -448,7 +449,12 @@ function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i&
 function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
  try{navigator.geolocation.getCurrentPosition(p=>r(p.coords.accuracy>2000?null:cleanLoc({lat:p.coords.latitude,lng:p.coords.longitude})),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:120000})}catch(e){r(null)}})}
 const mapUrl=g=>`https://map.kakao.com/link/map/${encodeURIComponent('찍은 곳')},${g.lat},${g.lng}`;
+const KEEP_DATA=['receipt','card'];
+const offRule=it=>it.cat==='receipt'?'사진 정리됨 · 가계부 기록은 남아요':'사진 정리됨 · 연락처는 남아요';
 S.items=S.items.filter(i=>i&&typeof i==='object'&&i.id).map(fixItem);
+/* 예전 버전에서 사진 기한이 지나 휴지통에 간 영수증·명함은 기록으로 되살려요 */
+function migrateKeep(i){if(KEEP_DATA.includes(i.cat)&&i.status==='trash'&&i.expires&&i.trashed>=i.expires){i.status='active';i.photoOff=i.trashed;delete i.trashed;i.expires=null;i.rule=offRule(i);return true}return false}
+{let ch=0;for(const i of S.items)if(migrateKeep(i)){i._local=true;ch++}if(ch)saveLocal()}
 const GO={food:'diet',receipt:'ledger',parking:'temp',card:'contacts',coupon:'temp',event:'temp',place:'places',species:'dex',document:'notes',memory:'gallery',temp:'temp',translate:'notes',ask:'notes'};
 let tab='temp',cur=null,ai=null,dl=null,tts=null,dict=null,mode='ai';
 
@@ -575,7 +581,7 @@ const lastMeet=i=>{const m=meets(i);return +m[m.length-1].t||i.created};
 /* 가계부: 같은 영수증 두 번 넣지 않기 */
 const normS=s=>String(s||'').replace(/[\s()㈜·.,-]|주식회사/g,'').toLowerCase();
 function rcptDup(d){d=d||{};const t=+d.total;if(!(t>0))return null;const dt=d.date||ymd(now()),a=normS(d.store);
- return S.items.find(i=>i.cat==='receipt'&&+i.data.total===t&&(i.data.date||ymd(i.created))===dt&&(()=>{const b=normS(i.data.store);return !a||!b||a.includes(b.slice(0,4))||b.includes(a.slice(0,4))})())||null}
+ return S.items.find(i=>i.cat==='receipt'&&act(i)&&+i.data.total===t&&(i.data.date||ymd(i.created))===dt&&(()=>{const b=normS(i.data.store);return !a||!b||a.includes(b.slice(0,4))||b.includes(a.slice(0,4))})())||null}
 function dupSheet(d){sheet(`<div class="what">이미 넣은 영수증 같아요</div><div class="ask">${esc(d.data.store||'가게 미확인')} · <span class="num">${esc(won(d.data.total))}</span></div><div class="what" style="margin:-4px 0 10px">${esc(d.data.date||'')} 영수증 · ${md(d.created)}에 가계부에 넣었어요</div><div class="row"><button type="button" class="yes" data-dupskip>넣지 않기</button><button type="button" data-dupok>그래도 넣기</button></div><div class="ctx">같은 날, 같은 금액, 같은 가게의 영수증이 이미 있어요</div>`)}
 const DEMO={
  food:{label:'비빔밥과 된장국',food:{items:[{name:'비빔밥',kcal:560},{name:'된장국',kcal:90}],kcal:650,carb:98,protein:24,fat:16},color:'#c8582f'},
@@ -1108,7 +1114,7 @@ async function copyText(t,msg){try{await navigator.clipboard.writeText(t);toast(
 function reportPanel(){
  const t=now(),to=ymd(t),from=ymd(t-6*DAY),pf=ymd(t-13*DAY),I=S.items;
  const inW=d=>d>=from&&d<=to,inP=d=>d>=pf&&d<from;
- const rc=I.filter(i=>i.cat==='receipt'),sp=rc.filter(i=>inW(rDate(i))).reduce((a,i)=>a+(+i.data.total||0),0),ps=rc.filter(i=>inP(rDate(i))).reduce((a,i)=>a+(+i.data.total||0),0);
+ const rc=I.filter(i=>i.cat==='receipt'&&act(i)),sp=rc.filter(i=>inW(rDate(i))).reduce((a,i)=>a+(+i.data.total||0),0),ps=rc.filter(i=>inP(rDate(i))).reduce((a,i)=>a+(+i.data.total||0),0);
  const fd=I.filter(i=>i.cat==='food'&&inW(ymd(i.created))),days=new Set(fd.map(i=>ymd(i.created))).size,kc=fd.reduce((a,i)=>a+(+i.data.kcal||0),0);
  const tk=I.filter(i=>inW(ymd(i.created))),by={};for(const i of tk)by[CAT[i.cat].name]=(by[CAT[i.cat].name]||0)+1;
  const top=Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,v])=>k+' '+v).join(' · ');
@@ -1159,11 +1165,12 @@ const warned=new Set();
 function tick(){
  const t=now();let moved=0;const mv=[];
  for(const it of [...S.items]){
-  if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){it.status='trash';it.trashed=t;persist(it);moved++;mv.push(it)}
+  if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){if(KEEP_DATA.includes(it.cat)){it.photoOff=t;it.expires=null;it.rule=offRule(it)}else{it.status='trash';it.trashed=t}persist(it);moved++;mv.push(it)}
+  else if(it.photoOff&&!it.photoGone&&it.photoOff+30*DAY<=t){it.photoGone=true;delImg(it.id);persist(it)}
   else if(it.status==='trash'&&it.trashed+30*DAY<=t)removeItem(it);
   else if(it.status==='active'&&it.cat==='coupon'&&it.data.expires&&it.expires-t<=DAY&&it.expires>t&&!warned.has(it.id)){warned.add(it.id);toast(`${it.label}: 유효기간이 내일까지예요`)}
  }
- if(moved)toast(`목적이 끝난 사진 ${moved}장을 휴지통으로 옮겼어요`,()=>{const n=now();for(const it of mv){if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
+ if(moved)toast(`목적이 끝난 사진 ${moved}장을 정리했어요`,()=>{const n=now();for(const it of mv){if(it.photoOff&&!it.photoGone&&it.status==='active'){delete it.photoOff;applyRule(it);it.expires=n+DAY;persist(it);continue}if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
  return moved;
 }
 
@@ -1179,6 +1186,7 @@ async function shareItem(it){
 const act=it=>it.status==='active';
 function life(it){
  if(it.status==='trash')return `<div class="life">휴지통 · ${Math.max(0,Math.ceil((it.trashed+30*DAY-now())/DAY))}일 뒤 완전 삭제</div>`;
+ if(it.photoOff)return `<div class="life keep">${esc(it.rule||offRule(it))}</div>`;
  if(!it.expires)return `<div class="life keep">계속 보관</div>`;
  if(it.pinned)return `<div class="life keep">고정됨 · 자동 정리 안 함</div>`;
  const d=Math.ceil((it.expires-now())/DAY);
@@ -1258,8 +1266,8 @@ function panel(){
  if(tab==='temp'){const l=I.filter(i=>act(i)&&i.expires).sort((a,b)=>(a.pinned-b.pinned)||(a.expires-b.expires));const soon=l.filter(i=>!i.pinned&&i.expires-now()<=DAY);
   return (soon.length?`<div class="total"><span>내일까지 정리될 사진 <b class="num">${soon.length}장</b></span><button type="button" data-extall>모두 하루 더</button></div>`:'')+list(l,'임시 촬영으로 찍은 사진과 주차·영수증·명함·쿠폰 사진이 남은 기간과 함께 여기에 모여요')}
  if(tab==='diet'){const l=I.filter(i=>i.cat==='food'&&act(i));return dietSum(l)+list(l,'음식을 찍으면 칼로리와 영양소가 기록돼요')}
- if(tab==='ledger'){const l=I.filter(i=>i.cat==='receipt').sort((a,b)=>rDate(b).localeCompare(rDate(a)));return ledgerSum(l)+list(l.filter(i=>rDate(i).slice(0,7)===(LYM||curYM())),'이 달에는 기록이 없어요. 영수증을 찍으면 금액·가게·날짜가 들어와요. 사진이 정리돼도 기록은 남아요')}
- if(tab==='contacts')return list(I.filter(i=>i.cat==='card'),'명함을 찍으면 연락처가 저장되고 사진은 다음 날 정리돼요');
+ if(tab==='ledger'){const l=I.filter(i=>i.cat==='receipt'&&act(i)).sort((a,b)=>rDate(b).localeCompare(rDate(a)));return ledgerSum(l)+list(l.filter(i=>rDate(i).slice(0,7)===(LYM||curYM())),'이 달에는 기록이 없어요. 영수증을 찍으면 금액·가게·날짜가 들어와요. 사진이 정리돼도 기록은 남아요')}
+ if(tab==='contacts')return list(I.filter(i=>i.cat==='card'&&act(i)),'명함을 찍으면 연락처가 저장되고 사진은 다음 날 정리돼요');
  if(tab==='notes')return list(I.filter(i=>act(i)&&NOTE_CATS.includes(i.cat)),'필기·슬라이드, 번역, AI 답변과 "기억해줘" 기록이 여기에 모여요');
  if(tab==='report')return reportPanel();
  if(tab==='places')return list(I.filter(i=>act(i)&&i.cat==='place'),'맛있게 먹은 곳, 다시 가고 싶은 곳을 찍고 "이 장소 저장"을 누르면 여기에 모여요');
@@ -1270,10 +1278,10 @@ function panel(){
 }
 function render(){
  const I=S.items;
- const cnt={dex:I.filter(i=>act(i)&&i.cat==='species').length,places:I.filter(i=>act(i)&&i.cat==='place').length,temp:I.filter(i=>act(i)&&i.expires).length,diet:I.filter(i=>act(i)&&i.cat==='food').length,ledger:I.filter(i=>i.cat==='receipt').length,contacts:I.filter(i=>i.cat==='card').length,notes:I.filter(i=>act(i)&&NOTE_CATS.includes(i.cat)).length,report:'',gallery:I.filter(i=>act(i)&&i.cat==='memory').length,trash:I.filter(i=>i.status==='trash').length};
+ const cnt={dex:I.filter(i=>act(i)&&i.cat==='species').length,places:I.filter(i=>act(i)&&i.cat==='place').length,temp:I.filter(i=>act(i)&&i.expires).length,diet:I.filter(i=>act(i)&&i.cat==='food').length,ledger:I.filter(i=>i.cat==='receipt'&&act(i)).length,contacts:I.filter(i=>i.cat==='card'&&act(i)).length,notes:I.filter(i=>act(i)&&NOTE_CATS.includes(i.cat)).length,report:'',gallery:I.filter(i=>act(i)&&i.cat==='memory').length,trash:I.filter(i=>i.status==='trash').length};
  const shown=TABS.filter(([k])=>allTabs||ALWAYS_TABS.includes(k)||k===tab||(k==='report'?I.some(act):cnt[k]>0));const hid=TABS.length-shown.length;
  $('#tabs').innerHTML=shown.map(([k,n])=>`<button type="button" role="tab" aria-selected="${k===tab}" data-tab="${k}">${n}${cnt[k]===''?'':` <span class="n num">${cnt[k]}</span>`}</button>`).join('')+(hid||allTabs?`<button type="button" class="more" data-alltabs aria-expanded="${allTabs}">${allTabs?'빈 탭 접기':'+ 빈 탭 '+hid+'개'}</button>`:'');
- const ym=ymd(now()).slice(0,7);const spent=I.filter(i=>i.cat==='receipt'&&rDate(i).slice(0,7)===ym).reduce((s,i)=>s+(+i.data.total||0),0);
+ const ym=ymd(now()).slice(0,7);const spent=I.filter(i=>i.cat==='receipt'&&act(i)&&rDate(i).slice(0,7)===ym).reduce((s,i)=>s+(+i.data.total||0),0);
  const pk=I.filter(i=>i.cat==='parking'&&i.status==='active').sort((a,b)=>b.created-a.created);
  $('#parkTop').innerHTML=pk.map(i=>`<div class="parkb"><img src="${esc(i.thumb)}" alt="주차 사진 크게 보기" data-view="${esc(i.id)}"><div class="pb"><div class="pb-t">내 차 위치</div><div class="pb-s num">${esc(i.data.spot||'위치 미확인')}</div>${i.data.memo?`<div class="pb-m">${esc(i.data.memo)}</div>`:''}<div class="pb-e num">${elapsed(i)}</div></div><button type="button" class="pb-out" data-act="out" data-id="${esc(i.id)}">출차했어요</button></div>`).join('');
  $('#stats').innerHTML=`<span><b class="num">${cnt.temp}</b>장 임시 사진</span><span><b class="num">${cnt.trash}</b>장 휴지통</span><span>이번 달 <b class="num">${esc(won(spent))}</b></span>`;
@@ -1408,7 +1416,7 @@ async function ics(it){
 }
 async function csv(kind){
  const q=v=>{let t=String(v??'');if(typeof v==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};let rows;
- if(kind==='ledger')rows=[['날짜','가게','분류','금액','메모','품목']].concat(S.items.filter(i=>i.cat==='receipt').sort((a,b)=>rDate(a).localeCompare(rDate(b))).map(i=>[rDate(i),i.data.store,i.data.category||'기타',+i.data.total||0,i.label,(Array.isArray(i.data.items)?i.data.items:[]).map(x=>x.name+' '+(x.price||0)).join(' / ')]));
+ if(kind==='ledger')rows=[['날짜','가게','분류','금액','메모','품목']].concat(S.items.filter(i=>i.cat==='receipt'&&act(i)).sort((a,b)=>rDate(a).localeCompare(rDate(b))).map(i=>[rDate(i),i.data.store,i.data.category||'기타',+i.data.total||0,i.label,(Array.isArray(i.data.items)?i.data.items:[]).map(x=>x.name+' '+(x.price||0)).join(' / ')]));
  else rows=[['날짜','음식','칼로리','탄수화물','단백질','지방']].concat(S.items.filter(i=>i.cat==='food'&&act(i)).sort((a,b)=>a.created-b.created).map(i=>[ymd(i.created),(i.data.items||[]).map(x=>x.name).join(' ')||i.label,i.data.kcal,i.data.carb,i.data.protein,i.data.fat]));
  if(rows.length<2){toast('내려받을 기록이 아직 없어요');return}
  try{await dl.save({filename:(kind==='ledger'?'가계부_':'식단_')+ymd(now())+'.csv',data:'﻿'+rows.map(r=>r.map(q).join(',')).join('\r\n')});toast('파일을 저장했어요')}catch(e){dlErr(e)}
