@@ -656,7 +656,7 @@ function detail(v){
  const k=v.category,d=v[k]||{};
  if(k==='food')return `약 <b class="num">${esc(d.kcal??'?')}</b>kcal · 탄 ${esc(d.carb??'-')}g 단 ${esc(d.protein??'-')}g 지 ${esc(d.fat??'-')}g`;
  if(k==='receipt')return `${esc(d.store||'가게 미확인')} · <span class="num">${esc(won(d.total))}</span>`;
- if(k==='parking')return `위치 <b class="num">${esc(d.spot||'번호 인식 실패')}</b>`;
+ if(k==='parking')return d.spot?`위치 <b class="num">${esc(d.spot)}</b>`:'기둥 번호를 못 읽었어요 · 아래 메모에 적어 주세요';
  if(k==='card')return `${esc(d.name||'')} · ${esc(d.company||'')}`;
  if(k==='coupon')return `${esc(d.title||'')} · ${esc(d.expires||'기한 미확인')}까지`;
  if(k==='event')return `${esc(d.title||'')}<br><b>${esc(whenText(d)||'날짜 미확인')}</b>${d.location?'<br>'+esc(d.location):''}`;
@@ -1283,7 +1283,7 @@ function render(){
  $('#tabs').innerHTML=shown.map(([k,n])=>`<button type="button" role="tab" aria-selected="${k===tab}" data-tab="${k}">${n}${cnt[k]===''?'':` <span class="n num">${cnt[k]}</span>`}</button>`).join('')+(hid||allTabs?`<button type="button" class="more" data-alltabs aria-expanded="${allTabs}">${allTabs?'빈 탭 접기':'+ 빈 탭 '+hid+'개'}</button>`:'');
  const ym=ymd(now()).slice(0,7);const spent=I.filter(i=>i.cat==='receipt'&&act(i)&&rDate(i).slice(0,7)===ym).reduce((s,i)=>s+(+i.data.total||0),0);
  const pk=I.filter(i=>i.cat==='parking'&&i.status==='active').sort((a,b)=>b.created-a.created);
- $('#parkTop').innerHTML=pk.map(i=>`<div class="parkb"><img src="${esc(i.thumb)}" alt="주차 사진 크게 보기" data-view="${esc(i.id)}"><div class="pb"><div class="pb-t">내 차 위치</div><div class="pb-s num">${esc(i.data.spot||'위치 미확인')}</div>${i.data.memo?`<div class="pb-m">${esc(i.data.memo)}</div>`:''}<div class="pb-e num">${elapsed(i)}</div></div><button type="button" class="pb-out" data-act="out" data-id="${esc(i.id)}">출차했어요</button></div>`).join('');
+ $('#parkTop').innerHTML=pk.map(i=>`<div class="parkb"><img src="${esc(i.thumb)}" alt="주차 사진 크게 보기" data-view="${esc(i.id)}"><div class="pb"><div class="pb-t">내 차 위치</div><div class="pb-s num">${esc(i.data.spot||i.data.memo||'사진으로 확인')}</div>${i.data.memo&&i.data.spot?`<div class="pb-m">${esc(i.data.memo)}</div>`:''}<div class="pb-e num">${elapsed(i)}</div></div><button type="button" class="pb-out" data-act="out" data-id="${esc(i.id)}">출차했어요</button></div>`).join('');
  $('#stats').innerHTML=`<span><b class="num">${cnt.temp}</b>장 임시 사진</span><span><b class="num">${cnt.trash}</b>장 휴지통</span><span>이번 달 <b class="num">${esc(won(spent))}</b></span>`;
  $('#today').textContent=md(now())+(OFFSET?` (+${OFFSET}일)`:'');
  $('#panel').innerHTML=panel();
