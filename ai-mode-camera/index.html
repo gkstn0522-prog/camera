@@ -283,7 +283,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 </section>
 </main>
 <p class="foot">칼로리는 사진으로 본 추정치라 오차가 있어요. AI가 읽은 내용은 '수정'으로 고칠 수 있어요. 사진은 AI 분석을 위해 전송돼요. 기록과 작은 미리보기는 Claude 계정에, 원본 사진은 찍은 기기에만 저장돼요. 설정에서 백업을 받아 두면 기기를 바꿔도 기록을 옮길 수 있어요.</p>
-<div class="viewer" id="viewer" role="dialog" aria-label="사진 크게 보기"><button type="button" class="x" id="vClose">닫기</button><img id="vImg" alt=""><div class="bcode" id="vCode" hidden></div><div class="vbar"><button type="button" id="vAsk" hidden>물어보기</button><button type="button" id="vSave" hidden>폰에 저장</button></div></div>
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="사진 크게 보기"><button type="button" class="x" id="vClose">닫기</button><img id="vImg" alt="크게 본 사진"><div class="bcode" id="vCode" hidden></div><div class="vbar"><button type="button" id="vAsk" hidden>물어보기</button><button type="button" id="vSave" hidden>폰에 저장</button></div></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
 <nav class="nav" aria-label="화면 이동"><button type="button" id="navCam" aria-current="true">카메라</button><button type="button" id="navOrg">정리함</button></nav>
 <div class="toast" id="toast" role="status"></div>
@@ -669,21 +669,22 @@ async function aiFlow(){
   showPicker(e&&e.code==='rate_limited'?'AI 요청이 많아요 · 직접 골라주세요':'AI가 읽지 못했어요 · 직접 골라주세요');
  }finally{$('#vf').classList.remove('busy')}
 }
-$('#shoot').onchange=e=>{const f=e.target.files[0];e.target.value='';onFile(f,true)};
-$('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(fs.length>1)chooseMulti(fs);else onFile(fs[0])};
+$('#shoot').onchange=e=>{const f=e.target.files[0];e.target.value='';if(manyBusy())return;onFile(f,true)};
+$('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(manyBusy())return;if(fs.length>1)chooseMulti(fs);else onFile(fs[0])};
 let MULTI=null;
 function chooseMulti(fs){
  MULTI=fs;cur=null;$('#hint').hidden=true;const n=Math.min(fs.length,20),d=CFG().tempDays;
  sheet(`<div class="what">사진 ${fs.length}장을 골랐어요</div><div class="ask">어떻게 정리할까요?${fs.length>20?' 한 번에 20장까지만 해요.':''}</div><div class="row">${ai&&mode==='ai'?'<button type="button" class="yes" data-mall="ai">AI로 하나씩 분류</button>':''}<button type="button"${ai&&mode==='ai'?'':' class="yes"'} data-mall="temp">모두 임시 ${d}일</button><button type="button" data-cancel>취소</button></div>`);
 }
-async function allTemp(files){
+async function allTemp(files){if(batching)return;batching=true;try{await allTemp0(files)}finally{batching=false}}
+async function allTemp0(files){
  files=files.slice(0,20);const d=CFG().tempDays;let ok=0,bad=0;
  sheet(`<div class="what">임시함에 넣는 중</div><div class="ask">${files.length}장</div>`);
  for(const f of files){try{const thumb=await shrink(f,200,true,.7);makeItem('temp',{category:'temp',label:'임시 사진',temp:{days:d}},thumb,f);ok++}catch(e){bad++}}
  resetVF();render();toast(`${ok}장을 임시함에 넣었어요. ${d}일 뒤 정리돼요${bad?` · ${bad}장은 열 수 없었어요`:''}`);
 }
 $('#tshoot').onchange=async e=>{
- const f=e.target.files[0];e.target.value='';if(!f)return;
+ const f=e.target.files[0];e.target.value='';if(!f||manyBusy())return;
  try{const thumb=await shrink(f,200,true,.7);{const c0={thumb,file:f,locP:hereNow()};c0.locP.then(g=>{if(g)c0.here=g});cur=c0}Object.assign(cur,{ai:{category:'temp',label:'임시 사진',temp:{days:CFG().tempDays}}});accept('temp')}
  catch(x){toast('이 사진 형식은 열 수 없어요')}
 };
@@ -878,6 +879,7 @@ $('#tpanel').onclick=e=>{
  if(b.hasAttribute('data-tclear')){$('#tin').value='';tBase='';tRun(false);return}
  if(b.hasAttribute('data-tsave')){
   if(!tRes||!tRes.tr){toast('번역이 끝난 뒤 저장할 수 있어요');return}
+  if(tRes.saved){toast('이미 메모에 저장했어요');return}tRes.saved=true;
   const [lang,target]=(tRes.lab||'').split(/\s*→\s*/);
   makeItem('translate',{label:clip(tRes.src,20),translate:{lang:lang||'',target:target||'',original:tRes.src,translated:tRes.tr}},demoThumb('번역','#2f6fb0'),null);render();toast('메모에 저장했어요');
  }
@@ -1024,7 +1026,8 @@ async function ask(q){
  q=String(q||'').trim();if(!q||!cur)return;
  if(!ai){toast('AI가 연결된 화면에서만 돼요');return}
  if(q==='번역해줘'){doTranslate();return}
- const mine=cur,h=cur.hist||(cur.hist=[]),remember=q==='이거 기억해줘';
+ if(cur.asking){toast('앞 질문의 답을 기다리는 중이에요');return}
+ const mine=cur,h=cur.hist||(cur.hist=[]),remember=q==='이거 기억해줘';mine.asking=true;
  const prev=h.map(x=>'Q: '+x.q+'\nA: '+x.a).join('\n');
  const entry={q,a:''};h.push(entry);askSheet();$('#vf').classList.add('busy');
  try{
@@ -1035,8 +1038,8 @@ async function ask(q){
   askSheet();
   if(remember){saveAsk(true);return}
   if(CFG().autoRead&&tts)say(entry.a);
- }catch(e){if(cur!==mine)return;h.pop();aiFail(e,()=>{askSheet();ask(q)})}
- finally{if(cur===mine)$('#vf').classList.remove('busy')}
+ }catch(e){mine.asking=false;if(cur!==mine)return;const k=h.indexOf(entry);if(k>=0)h.splice(k,1);aiFail(e,()=>{askSheet();ask(q)})}
+ finally{mine.asking=false;if(cur===mine)$('#vf').classList.remove('busy')}
 }
 function saveAsk(remember){
  const h=(cur.hist||[]).filter(x=>x.a);if(!h.length)return;
@@ -1135,14 +1138,15 @@ async function unRetouch(it){
 
 /* ---------- 나눠 내기 ---------- */
 let splitSt=null;
-const rItems=d=>(Array.isArray(d.items)?d.items:[]).filter(x=>x&&x.name);
+const rItems=d=>(Array.isArray(d.items)?d.items:[]).filter(x=>x&&x.name&&+x.price);
 function openSplit(it){splitSt={it,names:['나','친구1'],assign:rItems(it.data).map(()=>-1)};drawSplit()}
 function splitCalc(){
  const {it,names,assign}=splitSt,items=rItems(it.data),n=names.length;
  const sum=items.reduce((a,x)=>a+(+x.price||0),0),total=+it.data.total||sum,sh=Array(n).fill(0);
  items.forEach((x,k)=>{const p=+x.price||0;if(assign[k]<0||assign[k]>=n)for(let j=0;j<n;j++)sh[j]+=p/n;else sh[assign[k]]+=p});
- const diff=items.length?total-sum:total;for(let j=0;j<n;j++)sh[j]+=diff/n;
- return {items,total,diff:items.length?diff:0,r:sh.map(v=>Math.max(0,Math.ceil(v/10)*10))};
+ const diff=items.length?total-sum:total,base=sh.slice(),bs=base.reduce((a,v)=>a+v,0);
+ for(let j=0;j<n;j++)sh[j]+=diff<0&&bs>0?diff*Math.max(0,base[j])/bs:diff/n;
+ return {items,total,diff:items.length?diff:0,r:sh.map(v=>Math.max(0,Math.ceil(Math.round(v)/10)*10))};
 }
 function drawSplit(){
  const {it,names,assign}=splitSt,{items,total,diff,r}=splitCalc(),mx=Math.max(1,...r);
@@ -1178,8 +1182,10 @@ function reportPanel(){
 }
 
 /* ---------- 여러 장 한꺼번에 ---------- */
-let batchStop=false;
-async function batch(files){
+let batchStop=false,batching=false;
+function manyBusy(){if(batching){toast('여러 장 정리가 끝난 뒤에 해 주세요');return true}return false}
+async function batch(files){if(batching)return;batching=true;try{await batch0(files)}finally{batching=false}}
+async function batch0(files){
  if(!ai){toast('여러 장 정리는 AI가 연결된 화면에서만 돼요');return}
  if(files.length>20){files=files.slice(0,20);toast('한 번에 20장까지만 정리해요')}
  batchStop=false;cur=null;$('#hint').hidden=true;$('#vf').classList.add('busy');
@@ -1191,7 +1197,7 @@ async function batch(files){
    setPrev(f);
    const thumb=await shrink(f,200,true,.7),blob=await shrink(f,1024);
    const v=normAI(await runAI(blob));const k=CAT[v.category]?v.category:'memory';
-   if(k==='memory'||(v.confidence??1)<0.5){res.memory++;continue}
+   if(k==='memory'||k==='parking'||(v.confidence??1)<0.5){res.memory++;continue}
    if(k==='receipt'&&rcptDup(v.receipt)){res.dup=(res.dup||0)+1;continue}
    res.saved.push(makeItem(k,v,thumb,f));
   }catch(e){if(e&&(e.code==='rate_limited'||e.code==='not_granted')){toast(e.code==='rate_limited'?'요청이 많아 여기서 멈췄어요. 잠시 뒤 나머지를 해주세요':'AI 사용이 허용되지 않았어요');break}res.fail++}
@@ -1224,7 +1230,7 @@ function tick(){
 /* ---------- 정리함 ---------- */
 const CAN_SHARE=(()=>{try{return !!(navigator.share&&navigator.canShare&&navigator.canShare({files:[new File([new Blob(['x'],{type:'image/jpeg'})],'a.jpg',{type:'image/jpeg'})]}))}catch(e){return false}})();
 async function shareItem(it){
- const b=await imgBlob(it.id)||(it.thumb?await (await fetch(it.thumb)).blob():null);
+ let b=null;try{b=await imgBlob(it.id)||(it.thumb?await (await fetch(it.thumb)).blob():null)}catch(e){}
  if(!b){toast('공유할 사진이 이 기기에 없어요');return}
  const f=new File([b],(it.label||'사진').replace(/[\\/:*?"<>|]/g,'').slice(0,30)+'.jpg',{type:b.type||'image/jpeg'});
  try{await navigator.share({files:[f]})}catch(e){if(e&&e.name==='AbortError')return;toast('공유하지 못했어요');return}
@@ -1376,7 +1382,7 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
  if(a==='unrt'){unRetouch(it);return}
  if(a==='say'){const d=it.data||{};say(it.cat==='translate'?d.translated:it.cat==='ask'?d.a:d.text);return}
  if(a==='vcopy'){const d=it.data||{};copyText([d.name,d.company,d.phone,d.email].filter(Boolean).join('\n'),'연락처를 복사했어요');return}
- if(a==='purge'){removeItem(it);toast('완전히 삭제했어요');render();return}
+ if(a==='purge'){const bt=e.target.closest('[data-act]');if(bt&&!bt.dataset.armed){bt.dataset.armed='1';bt.textContent='한 번 더 누르면 삭제';setTimeout(()=>{if(bt.isConnected){delete bt.dataset.armed;bt.textContent='완전 삭제'}},3000);return}removeItem(it);toast('완전히 삭제했어요');render();return}
  const back=()=>{it.status='active';delete it.trashed;persist(it);render();toast('되돌렸어요')};
  if(a==='out'){it.status='trash';it.trashed=now();{const el=elapsed(it);toast(el.includes('째')?'출차 완료! '+el.replace('째 주차 중','')+' 주차했어요':'출차 완료!',back)}}
  if(a==='ext'&&it.expires){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;toast('하루 더 보관해요 · D-'+Math.ceil((it.expires-now())/DAY))}
@@ -1387,8 +1393,9 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
 };
 
 /* ---------- 수정 ---------- */
-function openModal(html){$('#mbox').innerHTML=html;$('#modal').classList.add('on')}
-function closeModal(){$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
+let mRet=null;
+function openModal(html){const was=$('#modal').classList.contains('on');if(!was)mRet=document.activeElement;$('#mbox').innerHTML=html;const h=$('#mbox h3');if(h){h.id='mTitle';$('#modal').setAttribute('aria-labelledby','mTitle')}$('#modal').classList.add('on');if(!was){const f=$('#mbox').querySelector('input,select,textarea,button');if(f)f.focus({preventScroll:true})}}
+function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
 let editing=null;
 function fieldsHTML(cat,d){
  return FIELDS[cat].map(([k,l,t])=>{
@@ -1412,18 +1419,18 @@ function openEdit(it,title){
 }
 $('#modal').onchange=e=>{
  if(e.target.id==='f_cat'&&editing)$('#f_fields').innerHTML=fieldsHTML(e.target.value,editing.data||{});
- if(splitSt&&e.target.id==='sp_names'){let n=e.target.value.split(/[,，]/).map(x=>x.trim()).filter(Boolean).slice(0,10);if(!n.length)n=['나'];splitSt.names=n;splitSt.assign=splitSt.assign.map(a=>a<n.length?a:-1);drawSplit()}
- const sk=e.target.closest&&e.target.closest('[data-sk]');if(splitSt&&sk){splitSt.assign[+sk.dataset.sk]=+sk.value;drawSplit()}
+ if(splitSt&&e.target.id==='sp_names'){let n=e.target.value.split(/[,，]/).map(x=>x.trim()).filter(Boolean).slice(0,10);if(!n.length)n=['나'];const old=splitSt.names;splitSt.names=n;splitSt.assign=splitSt.assign.map(a=>a<0?-1:n.indexOf(old[a]));drawSplit()}
+ const sk=e.target.closest&&e.target.closest('[data-sk]');if(splitSt&&sk){const k=sk.dataset.sk;splitSt.assign[+k]=+sk.value;drawSplit();const ns=$('#mbox [data-sk="'+k+'"]');if(ns)ns.focus()}
 };
 $('#modal').onclick=e=>{
  if(e.target===$('#modal')||e.target.closest('[data-close]')){closeModal();return}
  if(e.target.closest('[data-rtsave]')){rtSave();return}
  if(e.target.closest('[data-rtai]')){rtAI();return}
  if(e.target.closest('[data-rtzero]')&&rtState){rtState.p=clampP({});rtState.note='';rtSliders();rtDraw();return}
- if(e.target.closest('[data-spcopy]')&&splitSt){const {r}=splitCalc(),d=splitSt.it.data;copyText(`[${d.store||splitSt.it.label}] 총 ${won(+d.total||0)}\n`+splitSt.names.map((n,j)=>`${n}: ${won(r[j])}`).join('\n'),'정산 내용을 복사했어요');return}
+ if(e.target.closest('[data-spcopy]')&&splitSt){const {r,total}=splitCalc(),d=splitSt.it.data;copyText(`[${d.store||splitSt.it.label}] 총 ${won(total)}\n`+splitSt.names.map((n,j)=>`${n}: ${won(r[j])}`).join('\n'),'정산 내용을 복사했어요');return}
  if(!e.target.closest('[data-save]')||!editing)return;
  const it=editing,cat=$('#f_cat').value,d=cat===it.cat?Object.assign({},it.data):{};
- for(const el of document.querySelectorAll('#f_fields [data-f]')){const v=el.value.trim();d[el.dataset.f]=el.dataset.t==='items'?v.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s,]*([\d,]+)\s*원?$/);return m&&m[1]?{name:m[1].trim(),price:+m[2].replace(/,/g,'')}:{name:x,price:0}}):el.dataset.t==='number'?(v===''?null:Math.max(0,Math.round(+v||0))):(v||null)}
+ for(const el of document.querySelectorAll('#f_fields [data-f]')){const v=el.value.trim();d[el.dataset.f]=el.dataset.t==='items'?v.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s,]*(-?[\d,]+)\s*원?$/);return m&&m[1]?{name:m[1].trim(),price:+m[2].replace(/,/g,'')||0}:{name:x,price:0}}):el.dataset.t==='number'?(v===''?null:Math.max(0,Math.round(+v||0))):(v||null)}
  it.label=$('#f_label').value.trim()||CAT[cat].name;it.cat=cat;it.data=d;
  if(cat==='place'&&d.name&&(it._new||it.label==='저장한 장소'||it.label===CAT.place.name))it.label=String(d.name).slice(0,40);
  const wasNew=!!it._new;delete it._new;if(it._file)putImg(it.id,it._file);delete it._file;
@@ -1506,8 +1513,9 @@ function vStep(d){if(!viewing||!$('#vCode').hidden)return;const ids=[...document
 document.addEventListener('keydown',e=>{if(!$('#viewer').classList.contains('on'))return;if(e.key==='ArrowRight')vStep(1);if(e.key==='ArrowLeft')vStep(-1)});
 document.addEventListener('keydown',e=>{const tg=e.target,typing=tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable);
  if(e.key==='/'&&!typing&&!document.querySelector('#viewer.on,#modal.on,#sheet.on')){e.preventDefault();$('#q').focus();return}
- if(e.key==='Escape'&&tg&&tg.id==='q'){if(tg.value){tg.value='';Q='';$('#panel').innerHTML=panel()}else tg.blur();return}});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
+ if(e.key==='Escape'&&tg&&tg.id==='q'){e.stopImmediatePropagation();if(tg.value){tg.value='';Q='';$('#panel').innerHTML=panel()}else tg.blur();return}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.isComposing)return;
+ if($('#modal').classList.contains('on')&&e.target&&e.target.closest&&e.target.closest('#mbox')&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.target.blur();return}
  if($('#viewer').classList.contains('on')){$('#vClose').click();return}
  if($('#modal').classList.contains('on')){closeModal();return}
  if($('#sheet').classList.contains('on')&&!$('#vf').classList.contains('busy'))resetVF()});
