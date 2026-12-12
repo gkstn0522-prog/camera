@@ -347,7 +347,8 @@ async function idbPut(id,v){
  const d=await idb();if(!d)return false;
  return new Promise(res=>{try{const tx=d.transaction('img','readwrite');tx.objectStore('img').put(v,id);tx.oncomplete=()=>res(true);tx.onabort=tx.onerror=()=>{storageWarn(tx.error);res(false)}}catch(e){storageWarn(e);res(false)}});
 }
-async function putImg(id,v){MEM[id]=v;return idbPut(id,v)}
+/* 기기 저장소에 다 넣은 큰 사진은 메모리에서 비워요 (아이폰에서 탭이 다시 열리는 것 방지) */
+async function putImg(id,v){MEM[id]=v;const ok=await idbPut(id,v);if(ok&&MEM[id]===v&&typeof v!=='string')delete MEM[id];return ok}
 /* 새로고침 뒤: IndexedDB에서 미리보기 사진을 다시 채워 넣어요 */
 const thumbsReady=(async()=>{
  try{
@@ -637,10 +638,12 @@ function demoData(k){
 const blankData=k=>({category:k,confidence:1,label:CAT[k].name,[k]:k==='receipt'?{date:ymd(now()),category:'기타'}:{}});
 
 /* ---------- 찍기 · 한 장 ---------- */
-function resetVF(){if(dict&&dict.active())dict.stop().catch(()=>{});cur=null;sheet('');$('#prev').hidden=true;$('#hint').hidden=false;$('#vf').classList.remove('busy');tShow()}
+let prevUrl=null;
+function setPrev(blob){const p=$('#prev');if(prevUrl)URL.revokeObjectURL(prevUrl);prevUrl=blob?URL.createObjectURL(blob):null;p.src=prevUrl||'';p.hidden=!prevUrl;return p}
+function resetVF(){if(prevUrl){URL.revokeObjectURL(prevUrl);prevUrl=null}if(dict&&dict.active())dict.stop().catch(()=>{});cur=null;sheet('');$('#prev').hidden=true;$('#hint').hidden=false;$('#vf').classList.remove('busy');tShow()}
 async function onFile(f,live){
  if(!f)return;
- const p=$('#prev');p.src=URL.createObjectURL(f);p.hidden=false;$('#hint').hidden=true;
+ setPrev(f);$('#hint').hidden=true;
  let thumb,blob;
  try{thumb=await shrink(f,200,true,.7);blob=await shrink(f,1024)}catch(e){toast('이 사진 형식은 열 수 없어요. JPG나 PNG로 해주세요');resetVF();return}
  cur={thumb,file:f,blob,locP:live?hereNow():null};tShow();{const c0=cur;if(c0.locP)c0.locP.then(g=>{if(g)c0.here=g})}
@@ -961,7 +964,7 @@ async function askAbout(it){
  let blob;try{blob=await shrink(b,1024)}catch(e){toast('사진을 열지 못했어요');return}
  $('#viewer').classList.remove('on','white');resetVF();
  cur={thumb:it.thumb,file:null,blob,hist:[],from:it};
- const p=$('#prev');p.src=URL.createObjectURL(b);p.hidden=false;$('#hint').hidden=true;tShow();
+ setPrev(b);$('#hint').hidden=true;tShow();
  askSheet();$('#camSec').scrollIntoView({behavior:'smooth',block:'start'});
  if(small)toast('원본이 이 기기에 없어서 작은 미리보기로 물어봐요');
 }
@@ -1178,7 +1181,7 @@ async function batch(files){
   const f=files[i];
   sheet(`<div class="what">갤러리 사진 정리</div><div class="ask"><span class="num">${i+1} / ${files.length}</span>장 분석 중…</div><div class="row"><button type="button" data-stop>중단</button></div>`);
   try{
-   p.src=URL.createObjectURL(f);p.hidden=false;
+   setPrev(f);
    const thumb=await shrink(f,200,true,.7),blob=await shrink(f,1024);
    const v=normAI(await runAI(blob));const k=CAT[v.category]?v.category:'memory';
    if(k==='memory'||(v.confidence??1)<0.5){res.memory++;continue}
@@ -1322,10 +1325,13 @@ function render(){
  $('#parkTop').innerHTML=pk.map(i=>`<div class="parkb"><img src="${esc(i.thumb)}" alt="주차 사진 크게 보기" data-view="${esc(i.id)}"><div class="pb"><div class="pb-t">내 차 위치</div><div class="pb-s num">${esc(i.data.spot||i.data.memo||'사진으로 확인')}</div>${i.data.memo&&i.data.spot?`<div class="pb-m">${esc(i.data.memo)}</div>`:''}<div class="pb-e num">${elapsed(i)}</div></div><button type="button" class="pb-out" data-act="out" data-id="${esc(i.id)}">출차했어요</button></div>`).join('');
  $('#stats').innerHTML=`<span><b class="num">${cnt.temp}</b>장 임시 사진</span><span><b class="num">${cnt.trash}</b>장 휴지통</span><span>이번 달 <b class="num">${esc(won(spent))}</b></span>`;
  $('#today').textContent=md(now())+(OFFSET?` (+${OFFSET}일)`:'');
- $('#panel').innerHTML=panel();
+ /* 정리함 안에서 글자를 입력하는 중이면 다시 그리지 않고, 입력을 마치면 그려요 */
+ if(panelBusy())panelDirty=true;else{panelDirty=false;$('#panel').innerHTML=panel()}
 }
 let allTabs=false;const ALWAYS_TABS=['temp','notes'];
 $('#tabs').onclick=e=>{if(e.target.closest('[data-alltabs]')){allTabs=!allTabs;render();return}const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;if(Q){Q='';$('#q').value=''}render()}};
+function panelBusy(){const a=document.activeElement;return !!(a&&a!==document.body&&$('#panel').contains(a)&&a.matches('input,textarea,select'))}var panelDirty=false;
+$('#panel').addEventListener('focusout',()=>setTimeout(()=>{if(panelDirty&&!panelBusy()){panelDirty=false;$('#panel').innerHTML=panel()}},0));
 $('#q').oninput=e=>{Q=e.target.value.trim();$('#panel').innerHTML=panel()};
 $('#panel').onchange=e=>{if(e.target.id==='goal'){CFG().goal=Math.max(0,Math.round(+e.target.value||0));saveCfg();render()}};
 /* 화면 이동 · 임시 보관 기간 */
@@ -1466,11 +1472,12 @@ async function csv(kind){
 }
 
 /* ---------- 크게 보기 ---------- */
-let viewing=null,vUrl=null;
+let viewing=null,vUrl=null,vTok=0;
 async function openViewer(id){
- viewing=S.items.find(i=>i.id===id);if(!viewing)return;$('#viewer').dataset.id=id;
+ const it=S.items.find(i=>i.id===id);if(!it)return;const tok=++vTok;viewing=it;$('#viewer').dataset.id=id;
  $('#viewer').classList.remove('white');$('#vCode').hidden=true;
- const b=await imgBlob(id);if(vUrl)URL.revokeObjectURL(vUrl);vUrl=b?URL.createObjectURL(b):null;
+ const b=await imgBlob(id);if(tok!==vTok)return;/* 빠르게 넘기면 늦게 온 사진은 버려요 */
+ if(vUrl)URL.revokeObjectURL(vUrl);vUrl=b?URL.createObjectURL(b):null;
  $('#vImg').src=vUrl||viewing.thumb;$('#viewer').classList.add('on');
  if(!b)toast('원본 사진은 찍은 기기에만 있어요');
 }
@@ -1478,8 +1485,9 @@ $('#vClose').onclick=()=>{$('#viewer').classList.remove('on','white');$('#vCode'
 /* 크게 보기에서 옆으로 넘기기: 지금 보이는 탭의 순서대로 */
 function vStep(d){if(!viewing||!$('#vCode').hidden)return;const ids=[...document.querySelectorAll('#panel [data-view]')].map(e=>e.dataset.view);const i=ids.indexOf(viewing.id);const n=ids[i+d];if(i<0||!n)return;openViewer(n)}
 {let x0=null,y0=0;const v=$('#viewer');
- v.addEventListener('touchstart',e=>{const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});
- v.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)vStep(dx<0?1:-1)},{passive:true})}
+ v.addEventListener('touchstart',e=>{if(e.touches.length>1||(window.visualViewport&&visualViewport.scale>1.05)){x0=null;return}const t=e.touches[0];x0=t.clientX;y0=t.clientY},{passive:true});
+ v.addEventListener('touchmove',e=>{if(e.touches.length>1)x0=null},{passive:true});
+ v.addEventListener('touchend',e=>{if(x0==null||e.touches.length)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)vStep(dx<0?1:-1)},{passive:true})}
 document.addEventListener('keydown',e=>{if(!$('#viewer').classList.contains('on'))return;if(e.key==='ArrowRight')vStep(1);if(e.key==='ArrowLeft')vStep(-1)});
 document.addEventListener('keydown',e=>{const tg=e.target,typing=tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable);
  if(e.key==='/'&&!typing&&!document.querySelector('#viewer.on,#modal.on,#sheet.on')){e.preventDefault();$('#q').focus();return}
