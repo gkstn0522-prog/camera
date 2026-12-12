@@ -395,7 +395,7 @@ function removeItem(it){S.items=S.items.filter(i=>i!==it&&i.id!==it.id);saveLoca
   const timer=setTimeout(()=>{if(first){$('#sync').className='sync off';$('#sync').innerHTML='<b>계정 저장소에 아직 연결되지 않았어요</b> · 이 기기 기록을 보여드려요'}},10000);
   col.onSnapshot(snap=>{
    const all=snap.docs.map(d=>Object.assign(JSON.parse(JSON.stringify(d.data())),{id:d.id}));
-   const c=all.find(i=>i._cfg);if(c&&!cfgT){const o=Object.assign({},c);delete o._cfg;delete o.id;S.cfg=Object.assign({goal:2000,tempDays:7},o);seg();useLine();drawSettings();const tt=$('#tto');if(tt)tt.value=TO();const ar=$('#autoRead');if(ar)ar.checked=!!S.cfg.autoRead}
+   const c=all.find(i=>i._cfg);if(c&&!cfgT){const o=Object.assign({},c);delete o._cfg;delete o.id;S.cfg=fixCfg(Object.assign({goal:2000,tempDays:7},o));seg();useLine();drawSettings();const tt=$('#tto');if(tt)tt.value=TO();const ar=$('#autoRead');if(ar)ar.checked=!!S.cfg.autoRead}
    const tomb=new Set(S.tomb);
    const cloud=all.filter(i=>!i._cfg&&i.cat&&!deleting.has(i.id)&&!tomb.has(i.id)).map(fixItem);
    const ids=new Set(cloud.map(i=>i.id)),byId=new Map(cloud.map(i=>[i.id,i]));
@@ -472,12 +472,13 @@ function normAI(v){if(!v||typeof v!=='object')return {};for(const k of Object.ke
 /* 검색은 화면에 보이는 값만 (필드 이름·좌표·시각은 빼고) */
 const SKIP_S=new Set(['meets','lat','lng','loc','confidence','days','retouch','retouched','kcal','carb','protein','fat']);
 function sText(d){const o=[];const w=(v,k)=>{if(v==null||SKIP_S.has(k))return;if(typeof v==='string')o.push(v);else if(typeof v==='number'){if(k==='total'||k==='price')o.push(String(v),v.toLocaleString())}else if(Array.isArray(v))v.forEach(x=>w(x,k));else if(typeof v==='object')for(const kk in v)w(v[kk],kk)};w(d,'');return o.join(' ')}
+function fixCfg(c){if(!c||typeof c!=='object')c={};const g=Math.round(+c.goal);c.goal=Number.isFinite(g)&&g>0?Math.min(10000,g):2000;if(![1,3,7,30].includes(+c.tempDays))c.tempDays=7;else c.tempDays=+c.tempDays;return c}
 function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i){i.data=normData(i.cat,i.data);if(!Number.isFinite(+i.created)||!i.created)i.created=Date.now();else i.created=+i.created;if(i.status!=='active'&&i.status!=='trash')i.status='active';if(i.status==='trash'&&!Number.isFinite(+i.trashed))i.trashed=Date.now();if(typeof i.label!=='string')i.label=String(i.label??CAT[i.cat].name);if(typeof i.thumb!=='string')i.thumb=''}if(i&&'loc' in i){const g=cleanLoc(i.loc);if(g)i.loc=g;else delete i.loc}return i}
 /* 찍는 순간 현재 위치 (설정에서 켰을 때만) */
 function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
  try{navigator.geolocation.getCurrentPosition(p=>r(p.coords.accuracy>2000?null:cleanLoc({lat:p.coords.latitude,lng:p.coords.longitude})),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:120000})}catch(e){r(null)}})}
 const mapUrl=g=>`https://map.kakao.com/link/map/${encodeURIComponent('찍은 곳')},${g.lat},${g.lng}`;
-if(!Array.isArray(S.tomb))S.tomb=[];S.tomb=S.tomb.filter(x=>typeof x==='string'&&/^[\w-]{1,64}$/.test(x)).slice(-500);
+S.cfg=fixCfg(S.cfg);if(!Array.isArray(S.tomb))S.tomb=[];S.tomb=S.tomb.filter(x=>typeof x==='string'&&/^[\w-]{1,64}$/.test(x)).slice(-500);
 const KEEP_DATA=['receipt','card'];
 const offRule=it=>it.cat==='receipt'?'사진 정리됨 · 가계부 기록은 남아요':'사진 정리됨 · 연락처는 남아요';
 S.items=S.items.filter(i=>i&&typeof i==='object'&&i.id).map(fixItem);
@@ -1114,11 +1115,16 @@ async function rtAI(){
 async function rtSave(){
  const s=rtState;if(!s)return;const btn=$('[data-rtsave]');if(btn){btn.disabled=true;btn.textContent='저장 중…'}
  await new Promise(r=>setTimeout(r,30));
- const full=toCanvas(s.im,3000),fx=full.getContext('2d',{willReadFrequently:true}),src=fx.getImageData(0,0,full.width,full.height),out=fx.createImageData(full.width,full.height);
- processImg(src,blurOf(full),s.p,out);fx.putImageData(out,0,0);
- const blob=await new Promise(r=>full.toBlob(r,'image/jpeg',.92));
- const it=s.it;if(!it.data.retouched){const o=await imgBlob(it.id);if(o)await putImg(it.id+'_o',o)}
- await putImg(it.id,blob);it.thumb=await shrink(blob,200,true,.7);it.data=Object.assign({},it.data,{retouched:true,retouch:s.p});
+ /* 아이폰은 큰 캔버스에서 메모리가 모자라면 빈 결과를 줘요: 크기를 줄여 다시 해보고, 그래도 안 되면 원본은 그대로 둬요 */
+ let blob=null;
+ for(const mx of [2400,1600]){try{const full=toCanvas(s.im,mx),fx=full.getContext('2d',{willReadFrequently:true}),src=fx.getImageData(0,0,full.width,full.height),out=fx.createImageData(full.width,full.height);
+  processImg(src,blurOf(full),s.p,out);fx.putImageData(out,0,0);blob=await new Promise(r=>full.toBlob(r,'image/jpeg',.92));full.width=full.height=0}catch(e){blob=null}if(blob)break}
+ if(!blob){if(btn){btn.disabled=false;btn.textContent='보정 저장'}toast('사진이 커서 보정을 저장하지 못했어요. 원본은 그대로예요');return}
+ if(rtState!==s)return;
+ const it=S.items.find(i=>i.id===s.it.id)||s.it;
+ try{if(!it.data.retouched){const o=await imgBlob(it.id);if(o)await putImg(it.id+'_o',o)}
+  const th=await shrink(blob,200,true,.7);await putImg(it.id,blob);it.thumb=th;it.data=Object.assign({},it.data,{retouched:true,retouch:s.p})}
+ catch(e){if(btn){btn.disabled=false;btn.textContent='보정 저장'}toast('보정을 저장하지 못했어요. 원본은 그대로예요');return}
  closeModal();persist(it);render();toast('보정했어요. "원본으로"를 누르면 되돌릴 수 있어요');
 }
 async function unRetouch(it){
@@ -1446,21 +1452,24 @@ function evRange(d){const s=parseWhen(d.start);if(!s)return null;const f=(o,x)=>
  if(s.allDay){const a=new Date(s.y,s.mo-1,s.d),b=new Date(s.y,s.mo-1,s.d+1);return {all:true,a:f(a,1),b:f(b,1)}}
  const a=new Date(s.y,s.mo-1,s.d,s.h,s.mi);const e=parseWhen(d.end);let b=e&&!e.allDay?new Date(e.y,e.mo-1,e.d,e.h,e.mi):null;if(!b||b<=a)b=new Date(a.getTime()+2*36e5);return {all:false,a:f(a),b:f(b)}}
 function gcalUrl(d){const r=evRange(d||{});if(!r)return '';return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text='+encodeURIComponent(d.title||'일정')+'&dates='+r.a+'/'+r.b+'&ctz=Asia%2FSeoul'+(d.location?'&location='+encodeURIComponent(d.location):'')+(d.memo?'&details='+encodeURIComponent(d.memo):'')}
+/* 캘린더 파일: 한 줄이 75바이트를 넘으면 접어야 일부 캘린더 앱이 받아들여요 */
+function icsJoin(L){const enc=new TextEncoder();return L.map(line=>{let out='',cur='',n=0;for(const ch of line){const b=enc.encode(ch).length;if(n+b>(out?74:75)){out+=(out?'\r\n ':'')+cur;cur='';n=0}cur+=ch;n+=b}return out+(out?'\r\n ':'')+cur}).join('\r\n')}
 async function evIcs(it){
  const d=it.data||{},r=evRange(d);if(!r){toast('날짜를 못 읽었어요. 수정에서 날짜를 넣어주세요');return}
- const x=v=>String(v||'').replace(/[\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');const st=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
+ const x=v=>String(v||'').replace(/[\\;,]/g,m=>'\\'+m).replace(/\r?\n/g,'\\n');const st=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
  const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//All-in-one AI Camera//KO','BEGIN:VEVENT','UID:'+it.id+'-ev@aicam','DTSTAMP:'+st,(r.all?'DTSTART;VALUE=DATE:':'DTSTART:')+r.a,(r.all?'DTEND;VALUE=DATE:':'DTEND:')+r.b,'SUMMARY:'+x(d.title||'일정')];
  if(d.location)L.push('LOCATION:'+x(d.location));if(d.memo)L.push('DESCRIPTION:'+x(d.memo));
  for(const tr of r.all?['-PT15H']:['-P1D','-PT2H'])L.push('BEGIN:VALARM','TRIGGER:'+tr,'ACTION:DISPLAY','DESCRIPTION:'+x(d.title||'일정'),'END:VALARM');
  L.push('END:VEVENT','END:VCALENDAR');
- try{await dl.save({filename:'일정_'+r.a.slice(0,8)+'.ics',data:L.join('\r\n')});toast('받은 파일을 열면 폰 캘린더에 추가돼요. 하루 전과 2시간 전에 알려줘요')}catch(e){dlErr(e)}
+ try{await dl.save({filename:'일정_'+r.a.slice(0,8)+'.ics',data:icsJoin(L)});toast('받은 파일을 열면 폰 캘린더에 추가돼요. 하루 전과 2시간 전에 알려줘요')}catch(e){dlErr(e)}
 }
 async function ics(it){
  const x=s=>String(s||'').replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,' ');
  const d0=it.data.expires.replace(/-/g,'');const n=new Date(it.data.expires+'T00:00');n.setDate(n.getDate()+1);
  const d1=n.getFullYear()+pad(n.getMonth()+1)+pad(n.getDate());const st=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
  const t=x('쿠폰 만료: '+(it.data.title||it.label));
- const txt=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//All-in-one AI Camera//KO','BEGIN:VEVENT','UID:'+it.id+'@aicam','DTSTAMP:'+st,'DTSTART;VALUE=DATE:'+d0,'DTEND;VALUE=DATE:'+d1,'SUMMARY:'+t,'DESCRIPTION:'+x('AI 모드 카메라에서 저장한 쿠폰이에요.'),'BEGIN:VALARM','TRIGGER:-PT15H','ACTION:DISPLAY','DESCRIPTION:'+t,'END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n');
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(it.data.expires||'')){toast('유효기간 날짜를 못 읽었어요. 수정에서 날짜를 넣어주세요');return}
+ const txt=icsJoin(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//All-in-one AI Camera//KO','BEGIN:VEVENT','UID:'+it.id+'@aicam','DTSTAMP:'+st,'DTSTART;VALUE=DATE:'+d0,'DTEND;VALUE=DATE:'+d1,'SUMMARY:'+t,'DESCRIPTION:'+x('AI 모드 카메라에서 저장한 쿠폰이에요.'),'BEGIN:VALARM','TRIGGER:-PT15H','ACTION:DISPLAY','DESCRIPTION:'+t,'END:VALARM','END:VEVENT','END:VCALENDAR']);
  try{await dl.save({filename:'쿠폰_'+it.data.expires+'.ics',data:txt});toast('받은 파일을 열면 캘린더에 추가돼요')}catch(e){dlErr(e)}
 }
 async function csv(kind){
