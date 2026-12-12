@@ -375,10 +375,13 @@ function cloudSet(it){
  pending.add(it.id);
  chain[it.id]=(chain[it.id]||thumbsReady).then(()=>col.doc(it.id).set(clean(it))).then(()=>{delete it._local},e=>{it._local=true;if(e&&e.code==='quota_exceeded')toast('저장 공간이 가득 찼어요. 휴지통을 비워주세요');else if(e&&e.code==='invalid_argument'){cloudOK=false;setSync()}}).then(()=>{pending.delete(it.id);saveLocal()});
 }
-function cloudDel(id){if(!col)return;deleting.add(id);chain[id]=(chain[id]||Promise.resolve()).then(()=>col.doc(id).delete()).catch(()=>{}).then(()=>deleting.delete(id))}
+/* 계정에 연결되지 않았을 때 지운 기록은 '지운 목록'에 적어 뒀다가, 연결되면 계정에서도 지워요 (안 그러면 다시 살아나요) */
+function tombAdd(id){if(!S.tomb.includes(id)){S.tomb.push(id);if(S.tomb.length>500)S.tomb.shift();saveLocal()}}
+function tombDone(id){const k=S.tomb.indexOf(id);if(k>=0){S.tomb.splice(k,1);saveLocal()}}
+function cloudDel(id){if(!col){tombAdd(id);return}deleting.add(id);chain[id]=(chain[id]||Promise.resolve()).then(()=>col.doc(id).delete()).then(()=>tombDone(id),()=>tombAdd(id)).then(()=>deleting.delete(id))}
 let cfgT=null;function saveCfg(){saveLocal();clearTimeout(cfgT);cfgT=setTimeout(()=>{if(!col){cfgT=null;return}chain.cfg=(chain.cfg||Promise.resolve()).then(()=>col.doc('cfg').set(Object.assign({_cfg:true},JSON.parse(JSON.stringify(CFG()))))).catch(()=>{}).then(()=>{cfgT=null})},800)}
 /* 계정 동기화로 목록이 새 객체로 바뀌어도, 같은 id면 한 칸만 남게 바꿔 끼워요 */
-function persist(it){const k=S.items.findIndex(i=>i.id===it.id);if(k<0)S.items.unshift(it);else if(S.items[k]!==it)S.items[k]=it;saveLocal();cloudSet(it)}
+function persist(it){it.upd=Date.now();const k=S.items.findIndex(i=>i.id===it.id);if(k<0)S.items.unshift(it);else if(S.items[k]!==it)S.items[k]=it;saveLocal();cloudSet(it)}
 function removeItem(it){S.items=S.items.filter(i=>i!==it&&i.id!==it.id);saveLocal();delImg(it.id);delImg(it.id+'_o');delImg(it.id+'_t');THUMB_OK.delete(it.id);THUMB_PEND.delete(it.id);cloudDel(it.id)}
 (async()=>{
  try{
@@ -392,14 +395,18 @@ function removeItem(it){S.items=S.items.filter(i=>i!==it&&i.id!==it.id);saveLoca
   col.onSnapshot(snap=>{
    const all=snap.docs.map(d=>Object.assign(JSON.parse(JSON.stringify(d.data())),{id:d.id}));
    const c=all.find(i=>i._cfg);if(c&&!cfgT){const o=Object.assign({},c);delete o._cfg;delete o.id;S.cfg=Object.assign({goal:2000,tempDays:7},o);seg();useLine();drawSettings();const tt=$('#tto');if(tt)tt.value=TO();const ar=$('#autoRead');if(ar)ar.checked=!!S.cfg.autoRead}
-   const cloud=all.filter(i=>!i._cfg&&i.cat&&!deleting.has(i.id)).map(fixItem);
-   const ids=new Set(cloud.map(i=>i.id));
-   const mine=S.items.filter(i=>i._local||pending.has(i.id));
+   const tomb=new Set(S.tomb);
+   const cloud=all.filter(i=>!i._cfg&&i.cat&&!deleting.has(i.id)&&!tomb.has(i.id)).map(fixItem);
+   const ids=new Set(cloud.map(i=>i.id)),byId=new Map(cloud.map(i=>[i.id,i]));
+   /* 이 기기에서 고친 기록이 우선이지만, 다른 기기에서 더 나중에 고친 게 있으면 그걸 써요 */
+   const mine=S.items.filter(i=>(i._local||pending.has(i.id))&&!(byId.has(i.id)&&(+byId.get(i.id).upd||0)>(+i.upd||0)&&!pending.has(i.id)));
    const mineIds=new Set(mine.map(i=>i.id));
-   S.items=mine.concat(cloud.filter(i=>!mineIds.has(i.id))).sort((a,b)=>b.created-a.created);
+   /* 처음 연결 전, 기기에 남은 예전 사본(캐시)만 왔을 때는 기록을 빼지 않고 더하기만 해요 */
+   const keepRest=first&&snap.metadata.fromCache?S.items.filter(i=>!mineIds.has(i.id)&&!ids.has(i.id)):[];
+   S.items=mine.concat(cloud.filter(i=>!mineIds.has(i.id)),keepRest).sort((a,b)=>b.created-a.created);
    for(const it of S.items)if(migrateKeep(it))cloudSet(it);
    if(!snap.metadata.fromCache){clearTimeout(timer);cloudOK=true;setSync();
-    if(first){first=false;setTimeout(()=>{for(const it of S.items)if(it._local&&!ids.has(it.id))cloudSet(it);tick();render()},0)}}
+    if(first){first=false;setTimeout(()=>{for(const it of S.items)if(it._local)cloudSet(it);for(const id of [...S.tomb])cloudDel(id);tick();render()},0)}}
    saveLocal();render();
   },e=>{clearTimeout(timer);col=null;cloudOK=false;setSync()});
  }catch(e){setSync()}
@@ -466,6 +473,7 @@ function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i)
 function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
  try{navigator.geolocation.getCurrentPosition(p=>r(p.coords.accuracy>2000?null:cleanLoc({lat:p.coords.latitude,lng:p.coords.longitude})),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:120000})}catch(e){r(null)}})}
 const mapUrl=g=>`https://map.kakao.com/link/map/${encodeURIComponent('찍은 곳')},${g.lat},${g.lng}`;
+if(!Array.isArray(S.tomb))S.tomb=[];S.tomb=S.tomb.filter(x=>typeof x==='string'&&/^[\w-]{1,64}$/.test(x)).slice(-500);
 const KEEP_DATA=['receipt','card'];
 const offRule=it=>it.cat==='receipt'?'사진 정리됨 · 가계부 기록은 남아요':'사진 정리됨 · 연락처는 남아요';
 S.items=S.items.filter(i=>i&&typeof i==='object'&&i.id).map(fixItem);
@@ -1509,7 +1517,7 @@ $('#bkIn').onchange=async e=>{
  let b;try{b=JSON.parse(await f.text())}catch(x){toast('백업 파일을 읽지 못했어요');return}
  if(!b||b.app!=='allinone-ai-camera'||!Array.isArray(b.items)){toast('이 앱의 백업 파일이 아니에요');return}
  const have=new Set(S.items.map(i=>i.id));let n=0;
- for(const it of b.items){if(!it||typeof it.id!=='string'||!/^[\w-]{1,64}$/.test(it.id)||!CAT[it.cat]||have.has(it.id))continue;if(typeof it.thumb!=='string'||!/^data:image\//.test(it.thumb))delete it.thumb;if(!it.data||typeof it.data!=='object')it.data={};fixItem(it);it.label=String(it.label||CAT[it.cat].name).slice(0,40);persist(it);n++}
+ for(const it of b.items){if(!it||typeof it.id!=='string'||!/^[\w-]{1,64}$/.test(it.id)||!CAT[it.cat]||have.has(it.id))continue;if(typeof it.thumb!=='string'||!/^data:image\//.test(it.thumb))delete it.thumb;if(!it.data||typeof it.data!=='object')it.data={};fixItem(it);it.label=String(it.label||CAT[it.cat].name).slice(0,40);tombDone(it.id);persist(it);n++}
  if(b.cfg&&typeof b.cfg==='object'){const c=b.cfg,C=CFG();if(Number.isFinite(+c.goal)&&+c.goal>0)C.goal=Math.min(10000,Math.round(+c.goal));if([1,3,7,30].includes(+c.tempDays))C.tempDays=+c.tempDays;for(const k of ['autoRead','noGps'])if(k in c)C[k]=!!c[k];CFG().privacyOK=true;saveCfg();seg();drawSettings()}
  tick();render();toast(n?`기록 ${n}개를 복원했어요`:'새로 복원할 기록이 없어요 (이미 있는 기록은 건너뛰어요)');
 };
