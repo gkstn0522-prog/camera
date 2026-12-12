@@ -675,7 +675,7 @@ $('#shoot').onchange=e=>{const f=e.target.files[0];e.target.value='';if(manyBusy
 $('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(manyBusy())return;if(fs.length>1)chooseMulti(fs);else onFile(fs[0])};
 let MULTI=null;
 function chooseMulti(fs){
- MULTI=fs;cur=null;$('#hint').hidden=true;const n=Math.min(fs.length,20),d=CFG().tempDays;
+ MULTI=fs;cur=null;$('#vf').classList.remove('busy');$('#hint').hidden=true;const n=Math.min(fs.length,20),d=CFG().tempDays;
  sheet(`<div class="what">사진 ${fs.length}장을 골랐어요</div><div class="ask">어떻게 정리할까요?${fs.length>20?' 한 번에 20장까지만 해요.':''}</div><div class="row">${ai&&mode==='ai'?'<button type="button" class="yes" data-mall="ai">AI로 하나씩 분류</button>':''}<button type="button"${ai&&mode==='ai'?'':' class="yes"'} data-mall="temp">모두 임시 ${d}일</button><button type="button" data-cancel>취소</button></div>`);
 }
 async function allTemp(files){if(batching)return;batching=true;try{await allTemp0(files)}finally{batching=false}}
@@ -739,9 +739,9 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-tr')){doTranslate();return}
  if(b.hasAttribute('data-qai')){aiFlow();return}
  if(b.hasAttribute('data-spsave')){spSave(cur);return}
- if(b.hasAttribute('data-spask')){const sp=cur.ai&&cur.ai.species||{};cur.hist=[];ask((sp.name||'이 생물')+'에 대해 자세히 알려줘. 특징, 키우는 법이나 보는 시기, 비슷한 종과 구별법');return}
+ if(b.hasAttribute('data-spask')){if(cur.asking){toast('앞 질문의 답을 기다리는 중이에요');return}const sp=cur.ai&&cur.ai.species||{};cur.hist=[];ask((sp.name||'이 생물')+'에 대해 자세히 알려줘. 특징, 키우는 법이나 보는 시기, 비슷한 종과 구별법');return}
  if(b.hasAttribute('data-place')){newPlace(cur.thumb,cur.file||cur.thumb,placeFrom(cur.ai,cur.gps||cur.here));return}
- if(b.hasAttribute('data-man')){const pr=cur.ai&&cur.ai.product||{};cur.manualName=[pr.name,pr.model].filter(Boolean).join(' ');cur.hist=[];ask('사용설명서 요약');return}
+ if(b.hasAttribute('data-man')){if(cur.asking){toast('앞 질문의 답을 기다리는 중이에요');return}const pr=cur.ai&&cur.ai.product||{};cur.manualName=[pr.name,pr.model].filter(Boolean).join(' ');cur.hist=[];ask('사용설명서 요약');return}
  if(b.dataset.ex!==undefined||b.dataset.exn!==undefined){const x=(cur.ex||[])[+(b.dataset.ex??b.dataset.exn)];if(!x)return;const val=b.dataset.exn!==undefined?String(x.value).replace(/[^0-9]/g,''):String(x.value);copyText(val,'복사했어요: '+clip(val,30));return}
  if(b.hasAttribute('data-ocr')){runOCR();return}
  if(b.hasAttribute('data-ocrcopy')){if(typeof cur.ocr==='string')copyText(cur.ocr,'글자 전체를 복사했어요');return}
@@ -1146,7 +1146,7 @@ function splitCalc(){
  const {it,names,assign}=splitSt,items=rItems(it.data),n=names.length;
  const sum=items.reduce((a,x)=>a+(+x.price||0),0),total=+it.data.total||sum,sh=Array(n).fill(0);
  items.forEach((x,k)=>{const p=+x.price||0;if(assign[k]<0||assign[k]>=n)for(let j=0;j<n;j++)sh[j]+=p/n;else sh[assign[k]]+=p});
- const diff=items.length?total-sum:total,base=sh.slice(),bs=base.reduce((a,v)=>a+v,0);
+ const diff=items.length?total-sum:total,base=sh.slice(),bs=base.reduce((a,v)=>a+Math.max(0,v),0);
  for(let j=0;j<n;j++)sh[j]+=diff<0&&bs>0?diff*Math.max(0,base[j])/bs:diff/n;
  return {items,total,diff:items.length?diff:0,r:sh.map(v=>Math.max(0,Math.ceil(Math.round(v)/10)*10))};
 }
@@ -1155,7 +1155,7 @@ function drawSplit(){
  openModal(`<h3>나눠 내기</h3><p style="margin:0 0 12px">${esc(it.data.store||it.label)} · <b class="num">${esc(won(total))}</b></p>
  <div class="fld"><label for="sp_names">함께 낸 사람 (쉼표로 구분)</label><input id="sp_names" type="text" value="${esc(names.join(', '))}"></div>
  ${items.length?`<div class="fld"><label>누가 먹었나요?</label>${items.map((x,k)=>`<div class="srow"><span>${esc(x.name)} <span class="num" style="color:var(--mute)">${esc(won(x.price))}</span></span><select data-sk="${k}" aria-label="${esc(x.name)} 낸 사람"><option value="-1">모두 같이</option>${names.map((nm,j)=>`<option value="${j}" ${assign[k]===j?'selected':''}>${esc(nm)}</option>`).join('')}</select></div>`).join('')}</div>`:'<p class="items">품목이 없어서 똑같이 나눠요. 영수증의 "수정"에서 품목을 넣으면 사람별로 나눌 수 있어요.</p>'}
- ${diff?`<p class="items">품목 합계와 결제 금액의 차이 ${esc(won(diff))}은 모두에게 똑같이 나눴어요.</p>`:''}
+ ${diff?`<p class="items">품목 합계와 결제 금액의 차이 ${esc(won(diff))}은 ${diff<0?'각자 먹은 금액 비율로':'모두에게 똑같이'} 나눴어요.</p>`:''}
  <div class="sum">${names.map((nm,j)=>`<div class="brow"><span>${esc(nm)}</span><i style="width:${Math.round(r[j]/mx*100)}%"></i><span class="v">${esc(won(r[j]))}</span></div>`).join('')}<p class="items" style="margin-top:8px">10원 단위로 올렸어요.</p></div>
  <div class="btns"><button type="button" data-close>닫기</button><button type="button" class="p" data-spcopy>정산 내용 복사</button></div>`);
 }
@@ -1397,7 +1397,7 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
 
 /* ---------- 수정 ---------- */
 let mRet=null;
-function openModal(html){const was=$('#modal').classList.contains('on');if(!was)mRet=document.activeElement;$('#mbox').innerHTML=html;const h=$('#mbox h3');if(h){h.id='mTitle';$('#modal').setAttribute('aria-labelledby','mTitle')}$('#modal').classList.add('on');if(!was){const f=$('#mbox').querySelector('input,select,textarea,button');if(f)f.focus({preventScroll:true})}}
+function openModal(html){const was=$('#modal').classList.contains('on');if(!was)mRet=document.activeElement;$('#mbox').innerHTML=html;const h=$('#mbox h3');if(h){h.id='mTitle';$('#modal').setAttribute('aria-labelledby','mTitle')}$('#modal').classList.add('on');if(!was){const f=h||$('#mbox').querySelector('button');if(f){if(f===h)h.tabIndex=-1;f.focus({preventScroll:true})}}}
 function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
 let editing=null;
 function fieldsHTML(cat,d){
@@ -1571,7 +1571,7 @@ $('#bkIn').onchange=async e=>{
 $('#skip').onclick=()=>{OFFSET++;tick();render()};
 $('#demoBtn').onclick=()=>{
  const ks=Object.keys(DEMO);const k=ks[Math.floor(Math.random()*ks.length)];
- const v=demoData(k);cur={thumb:demoThumb(DEMO[k].label,DEMO[k].color),ai:v,orig:v,demo:true};
+ $('#vf').classList.remove('busy');const v=demoData(k);cur={thumb:demoThumb(DEMO[k].label,DEMO[k].color),ai:v,orig:v,demo:true};
  const p=$('#prev');p.src=cur.thumb;p.hidden=false;$('#hint').hidden=true;suggest(v);$('#vf').scrollIntoView({behavior:'smooth',block:'center'});
 };
 let armed=false;
