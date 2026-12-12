@@ -34,6 +34,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
   <h1>올인원 AI 카메라</h1>
   <p>그냥 찍으세요. 주차 위치, 영수증, 메모를 AI가 알아보고 알맞은 곳에 정리해요. 설치 없이 링크 하나로 바로 써요.</p>
   <div class="stats" id="stats"></div>
+  <div id="parkTop"></div>
 </header>
 
 <style>
@@ -159,6 +160,14 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .sum .acts button{min-height:38px;font-size:13px}
 .lnk{color:inherit;font-weight:600}
 .park{font-size:14px;font-weight:600;color:var(--warn);margin-top:4px}
+.meet{font-size:13px;color:var(--mute);margin-top:6px;line-height:1.6}
+.sp-more{border:1px dashed rgba(255,255,255,.35);border-radius:12px;padding:10px;margin-bottom:8px}.sp-more .btn{display:inline-flex;margin-top:6px}
+#parkTop:empty{display:none}#parkTop{display:grid;gap:8px;margin-top:12px}
+.parkb{display:flex;align-items:center;gap:12px;background:#1a1c21;color:#fff;border-radius:18px;padding:12px}
+.parkb img{width:56px;height:56px;border-radius:12px;object-fit:cover;cursor:pointer}
+.parkb .pb{flex:1;min-width:0}.pb-t{font-size:12px;color:#b9bac0}.pb-s{font-size:22px;font-weight:800;line-height:1.2}
+.pb-m{font-size:13px;color:#dcdde2}.pb-e{font-size:13px;color:#ffb199;font-weight:600}
+.pb-out{min-height:52px;padding:0 18px;border-radius:14px;border:0;background:var(--acc);color:#fff;font-weight:800;font-size:16px}
 .modal{position:fixed;inset:0;background:rgba(10,10,12,.6);display:none;z-index:25;align-items:flex-end;justify-content:center}
 .modal.on{display:flex}
 .modal .box{background:var(--bg);color:var(--ink);width:min(100%,560px);max-height:92vh;overflow-y:auto;border-radius:18px 18px 0 0;padding:18px 16px 24px}
@@ -543,8 +552,8 @@ const fmtTok=n=>n>=1e4?(n/1e4).toFixed(1)+'만':Math.round(n).toLocaleString();
 function useAdd(tok){const u=CFG().use||(CFG().use={});const d=ymd(Date.now());const r=u[d]||(u[d]={n:0,tok:0});r.n++;r.tok+=Math.round(tok);for(const k of Object.keys(u))if(k<ymd(Date.now()-14*DAY))delete u[k];saveCfg();useLine()}
 function useLine(){if(!ai)return;const r=(CFG().use||{})[ymd(Date.now())];$('#aiState').textContent=r?`AI 연결됨 · 오늘 ${r.n}회 · 약 ${fmtTok(r.tok)} 토큰 (추정)`:'AI 연결됨 · 찍으면 바로 분석해요'}
 async function callAI(prompt,blob,o={}){
- const opts={modelTier:o.tier||'default'};if(blob)opts.images=[blob];if(o.onText)opts.onText=o.onText;if(o.signal)opts.signal=o.signal;
- const imgTok=blob&&blob._w?Math.ceil(blob._w/28)*Math.ceil(blob._h/28):(blob?1000:0);let out='';
+ const opts={modelTier:o.tier||'default'};if(blob)opts.images=[blob];if(o.images)opts.images=o.images.filter(Boolean);if(o.onText)opts.onText=o.onText;if(o.signal)opts.signal=o.signal;
+ const imgTok=o.images?o.images.filter(Boolean).length*1000:blob&&blob._w?Math.ceil(blob._w/28)*Math.ceil(blob._h/28):(blob?1000:0);let out='';
  try{
   if(o.json){
    if(typeof ai.json==='function'){const v=await ai.json(prompt,opts);out=JSON.stringify(v||{});return v||{}}
@@ -554,6 +563,20 @@ async function callAI(prompt,blob,o={}){
  }finally{useAdd(imgTok+TOK(prompt)+TOK(out))}
 }
 const runAI=blob=>callAI(PROMPT(),blob,{json:true});
+const SPPROMPT=prev=>`사진들은 같은 생물을 찍은 거야(마지막 사진은 꽃·잎·무늬를 가까이 찍은 것). 모두 함께 보고 무슨 종인지 다시 판단해. 앞선 추정: ${prev&&prev.name?prev.name:'없음'}${prev&&Array.isArray(prev.others)&&prev.others.length?' (후보: '+prev.others.join(', ')+')':''}.
+JSON 하나만 답해: {"group":"꽃|나무|풀|동물|새|곤충|물고기|버섯|기타","name":"가장 가능성 높은 종·품종 이름(한국어)","sci":"학명(알면)","confidence":0.0,"others":["비슷한 다른 후보 최대 2개"],"info":"구별 특징과 간단한 정보 1~2문장"}
+확실하지 않으면 confidence를 낮게 주고 others에 후보를 넣어. 버섯·야생 열매·풀은 먹을 수 있는지 판단하지 말고 info 끝에 '먹지 마세요'를 붙여.`;
+/* 도감: 같은 종은 한 칸에 '만남'으로 쌓기 */
+const spKey=d=>String(d&&d.name||'').replace(/\s+/g,'').toLowerCase();
+const sciKey=d=>String(d&&d.sci||'').trim().toLowerCase();
+function dexFind(sp){const k=spKey(sp),c=sciKey(sp);if(!k&&!c)return null;return S.items.find(i=>i.cat==='species'&&i.status==='active'&&((k&&spKey(i.data)===k)||(c&&sciKey(i.data)===c)))||null}
+const meets=i=>Array.isArray(i.data.meets)&&i.data.meets.length?i.data.meets:[{t:i.created,loc:i.loc||null}];
+const lastMeet=i=>{const m=meets(i);return +m[m.length-1].t||i.created};
+/* 가계부: 같은 영수증 두 번 넣지 않기 */
+const normS=s=>String(s||'').replace(/[\s()㈜·.,-]|주식회사/g,'').toLowerCase();
+function rcptDup(d){d=d||{};const t=+d.total;if(!(t>0))return null;const dt=d.date||ymd(now()),a=normS(d.store);
+ return S.items.find(i=>i.cat==='receipt'&&+i.data.total===t&&(i.data.date||ymd(i.created))===dt&&(()=>{const b=normS(i.data.store);return !a||!b||a.includes(b.slice(0,4))||b.includes(a.slice(0,4))})())||null}
+function dupSheet(d){sheet(`<div class="what">이미 넣은 영수증 같아요</div><div class="ask">${esc(d.data.store||'가게 미확인')} · <span class="num">${esc(won(d.data.total))}</span></div><div class="what" style="margin:-4px 0 10px">${esc(d.data.date||'')} 영수증 · ${md(d.created)}에 가계부에 넣었어요</div><div class="row"><button type="button" class="yes" data-dupskip>넣지 않기</button><button type="button" data-dupok>그래도 넣기</button></div><div class="ctx">같은 날, 같은 금액, 같은 가게의 영수증이 이미 있어요</div>`)}
 const DEMO={
  food:{label:'비빔밥과 된장국',food:{items:[{name:'비빔밥',kcal:560},{name:'된장국',kcal:90}],kcal:650,carb:98,protein:24,fat:16},color:'#c8582f'},
  receipt:{label:'편의점 영수증',receipt:{store:'○○편의점 대학로점',date:null,total:7400,category:'편의점·마트'},color:'#7d7f86'},
@@ -578,7 +601,7 @@ async function onFile(f,live){
  const p=$('#prev');p.src=URL.createObjectURL(f);p.hidden=false;$('#hint').hidden=true;
  let thumb,blob;
  try{thumb=await shrink(f,200,true,.7);blob=await shrink(f,1024)}catch(e){toast('이 사진 형식은 열 수 없어요. JPG나 PNG로 해주세요');resetVF();return}
- cur={thumb,file:f,blob,locP:live?hereNow():null};tShow();
+ cur={thumb,file:f,blob,locP:live?hereNow():null};tShow();{const c0=cur;if(c0.locP)c0.locP.then(g=>{if(g)c0.here=g})}
  if(mode==='translate'){doTranslate();return}
  if(mode==='ask'){askSheet();return}
  const me=cur;readGPS(f).then(g=>{if(cur===me&&g)cur.gps=g});
@@ -614,7 +637,7 @@ async function allTemp(files){
 }
 $('#tshoot').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const thumb=await shrink(f,200,true,.7);cur={thumb,file:f,locP:hereNow(),ai:{category:'temp',label:'임시 사진',temp:{days:CFG().tempDays}}};accept('temp')}
+ try{const thumb=await shrink(f,200,true,.7);{const c0={thumb,file:f,locP:hereNow()};c0.locP.then(g=>{if(g)c0.here=g});cur=c0}Object.assign(cur,{ai:{category:'temp',label:'임시 사진',temp:{days:CFG().tempDays}}});accept('temp')}
  catch(x){toast('이 사진 형식은 열 수 없어요')}
 };
 
@@ -665,7 +688,8 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-say')){say(cur.sayText);return}
  if(b.hasAttribute('data-tr')){doTranslate();return}
  if(b.hasAttribute('data-qai')){aiFlow();return}
- if(b.hasAttribute('data-spsave')){const sp=cur.ai&&cur.ai.species;if(!sp||cur.spSaved)return;makeItem('species',{label:String(sp.name||'생물').slice(0,40),species:{group:sp.group||'',name:sp.name||'',sci:sp.sci||'',confidence:sp.confidence,others:Array.isArray(sp.others)?sp.others.slice(0,3):[],info:sp.info||''}},cur.thumb,cur.file||cur.thumb);cur.spSaved=true;suggest(cur.ai);render();toast('도감에 저장했어요');return}
+ if(b.hasAttribute('data-spsave')){const sp=cur.ai&&cur.ai.species;if(!sp||cur.spSaved)return;
+  const ex=dexFind(sp);if(ex){const g=cur.here||(CFG().autoLoc?cleanLoc(cur.gps):null);const m=meets(ex).slice(-49);m.push(g?{t:now(),loc:g}:{t:now()});ex.data.meets=m;persist(ex);cur.spSaved=true;cur.spMeet=m.length;suggest(cur.ai);render();toast(`이미 도감에 있어요 · ${m.length}번째 만남`);return}makeItem('species',{label:String(sp.name||'생물').slice(0,40),species:{group:sp.group||'',name:sp.name||'',sci:sp.sci||'',confidence:sp.confidence,others:Array.isArray(sp.others)?sp.others.slice(0,3):[],info:sp.info||''}},cur.thumb,cur.file||cur.thumb);cur.spSaved=true;cur.spMeet=1;suggest(cur.ai);render();toast('도감에 저장했어요');return}
  if(b.hasAttribute('data-spask')){const sp=cur.ai&&cur.ai.species||{};cur.hist=[];ask((sp.name||'이 생물')+'에 대해 자세히 알려줘. 특징, 키우는 법이나 보는 시기, 비슷한 종과 구별법');return}
  if(b.hasAttribute('data-place')){newPlace(cur.thumb,cur.file||cur.thumb,placeFrom(cur.ai,cur.gps||cur.here));return}
  if(b.hasAttribute('data-man')){const pr=cur.ai&&cur.ai.product||{};cur.manualName=[pr.name,pr.model].filter(Boolean).join(' ');cur.hist=[];ask('사용설명서 요약');return}
@@ -686,6 +710,9 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-back')){suggest(cur.ai);return}
  if(b.hasAttribute('data-temp')){cur.ai={category:'temp',label:(cur.ai&&cur.ai.label)||'임시 사진',temp:{days:CFG().tempDays}};accept('temp');return}
  if(b.dataset.pick){const k=b.dataset.pick;const o=cur.orig;const v=k==='temp'?{category:'temp',label:(o&&o.label)||'임시 사진',temp:{days:CFG().tempDays}}:cur.demo?demoData(k):(o&&o.category===k?o:Object.assign(blankData(k),o&&o.label?{label:o.label}:{}));cur.ai=v;suggest(v);return}
+ if(b.hasAttribute('data-dupskip')){resetVF();toast('가계부에 두 번 들어가지 않게 건너뛰었어요');return}
+ if(b.hasAttribute('data-dupok')){cur.dupOk=true;accept('receipt');return}
+ if(b.hasAttribute('data-yes')&&cur.ai&&cur.ai.category==='receipt'&&!cur.dupOk){const d=rcptDup(cur.ai.receipt);if(d){dupSheet(d);return}}
  if(b.hasAttribute('data-yes')){const it=accept(cur.ai.category);if(b.hasAttribute('data-dl'))saveToPhone(it);if(it.cat==='event'){if(dl&&parseWhen(it.data.start))evIcs(it);else if(!parseWhen(it.data.start))toast('날짜를 못 읽었어요. 수정에서 날짜를 넣어주세요')}}
 };
 function makeItem(k,v,thumb,file){
@@ -706,6 +733,16 @@ function accept(k){
  tab=GO[k];resetVF();render();return it;
 }
 
+$('#sheet').addEventListener('change',async e=>{
+ const inp=e.target.closest('input[data-spmore]');if(!inp||!cur||!ai||!cur.ai)return;const f=inp.files[0];if(!f)return;const me=cur;
+ let b2;try{b2=await shrink(f,1024)}catch(x){toast('이 사진 형식은 열 수 없어요');return}
+ me.more=(me.more||[]).concat(b2).slice(-2);me.spBusy=true;suggest(me.ai);
+ try{const r=await callAI(SPPROMPT(me.ai.species),null,{json:true,images:[me.blob,...me.more]});if(cur!==me)return;
+  const sp=r&&(r.species||r);if(sp&&sp.name){const before=(me.ai.species||{}).name;me.ai.species={group:sp.group||'',name:String(sp.name),sci:sp.sci||'',confidence:+sp.confidence||0,others:Array.isArray(sp.others)?sp.others.slice(0,2):[],info:sp.info||''};me.spSaved=false;toast(before&&before!==sp.name?`다시 보니 ${sp.name} 같아요`:`${sp.name}${(+sp.confidence||0)>=.5?' 맞는 것 같아요':' 일 수도 있어요'}`)}
+  else toast('다시 봐도 잘 모르겠어요')}
+ catch(x){if(cur===me)toast('AI가 읽지 못했어요')}
+ finally{me.spBusy=false;if(cur===me)suggest(me.ai)}
+});
 $('#sheet').onkeydown=e=>{if(e.key==='Enter'&&e.target.id==='qin'&&!e.isComposing){e.preventDefault();ask(e.target.value)}};
 /* ---------- 모드 ---------- */
 const MODES=[['ai','AI 모드'],['translate','번역'],['ask','물어보기']];
@@ -807,7 +844,9 @@ function spBox(v){
  return `<div class="trbox"><div class="what">종 구분 · ${esc(sp.group||'생물')}${cl?`<span class="conf ${cl[0]}">${cl[1]}</span>`:''}</div>
  <div class="sp-name">${esc(sp.name)}</div>${sp.sci?`<div class="sp-sci">${esc(sp.sci)}</div>`:''}
  ${sp.info?`<div class="ans" style="margin-bottom:8px">${esc(sp.info)}</div>`:''}${others.length?`<div class="what" style="margin-bottom:8px">비슷한 후보: ${esc(others.join(', '))}</div>`:''}
- <div class="row">${cur&&cur.spSaved?'<span class="what">도감에 저장했어요</span>':'<button type="button" class="yes" data-spsave>도감에 저장</button>'}${ai?'<button type="button" data-spask>자세히 알아보기</button>':''}</div></div>`;
+ ${!(cur&&cur.spSaved)&&dexFind(sp)?`<div class="what" style="margin-bottom:8px">도감에 있는 종이에요 · ${meets(dexFind(sp)).length}번 만났어요</div>`:''}
+ ${cl&&cl[0]==='lo'&&ai&&cur?(cur.spBusy?'<div class="what" style="margin-bottom:8px">사진을 같이 보고 다시 알아보는 중…</div>':`<div class="sp-more"><div class="what">꽃이나 잎을 가까이 한 장 더 찍어 보세요. 같이 보고 다시 알려드려요</div><label class="btn">한 장 더 찍기<input type="file" accept="image/*" capture="environment" data-spmore hidden></label></div>`):''}
+ <div class="row">${cur&&cur.spSaved?`<span class="what">${cur.spMeet>1?'도감에 추가했어요 · '+cur.spMeet+'번째 만남':'도감에 저장했어요'}</span>`:`<button type="button" class="yes" data-spsave>${dexFind(sp)?'만남 추가':'도감에 저장'}</button>`}${ai?'<button type="button" data-spask>자세히 알아보기</button>':''}</div></div>`;
 }
 
 /* ---------- 사진 속 정보 복사 ---------- */
@@ -1102,6 +1141,7 @@ async function batch(files){
    const thumb=await shrink(f,200,true,.7),blob=await shrink(f,1024);
    const v=await runAI(blob);const k=CAT[v.category]?v.category:'memory';
    if(k==='memory'||(v.confidence??1)<0.5){res.memory++;continue}
+   if(k==='receipt'&&rcptDup(v.receipt)){res.dup=(res.dup||0)+1;continue}
    res.saved.push(makeItem(k,v,thumb,f));
   }catch(e){if(e&&(e.code==='rate_limited'||e.code==='not_granted')){toast(e.code==='rate_limited'?'요청이 많아 여기서 멈췄어요. 잠시 뒤 나머지를 해주세요':'AI 사용이 허용되지 않았어요');break}res.fail++}
  }
@@ -1110,7 +1150,7 @@ async function batch(files){
  openModal(`<h3>정리 결과</h3>
  <p style="margin:0 0 8px">${res.saved.length?`기록으로 옮긴 사진 <b>${res.saved.length}장</b> (${Object.keys(by).map(k=>esc(CAT[k].name)+' '+by[k]).join(', ')})`:'기록으로 옮길 사진이 없었어요'}</p>
  ${res.saved.length?`<p style="margin:0;font-size:14px;color:var(--mute)">아래 사진은 정보가 이미 옮겨졌어요. 폰 갤러리에서 지워도 돼요. 이 앱은 갤러리 원본을 직접 지울 수 없어서 삭제는 갤러리 앱에서 해주세요.</p><div class="blist">${res.saved.map(it=>`<figure><img src="${esc(it.thumb)}" alt="">${esc(it.label)}</figure>`).join('')}</div>`:''}
- <p style="margin:0 0 4px;font-size:14px;color:var(--mute)">${res.memory?`추억 사진이거나 확실하지 않은 ${res.memory}장은 그대로 뒀어요. `:''}${res.fail?`${res.fail}장은 읽지 못했어요.`:''}</p>
+ <p style="margin:0 0 4px;font-size:14px;color:var(--mute)">${res.memory?`추억 사진이거나 확실하지 않은 ${res.memory}장은 그대로 뒀어요. `:''}${res.fail?`${res.fail}장은 읽지 못했어요. `:''}${res.dup?`이미 넣은 영수증 ${res.dup}장은 건너뛰었어요.`:''}</p>
  <div class="btns"><button type="button" class="p" data-close>확인</button></div>`);
 }
 
@@ -1145,12 +1185,12 @@ function life(it){
  const ms=it.expires-now(),h=Math.ceil(ms/36e5);
  return `<div class="life ${d<=1?'soon':''}">${ms<=0?'곧 정리':ms<DAY?(h<=1?'1시간 안에 정리':h+'시간 뒤 정리'):'D-'+d+' 정리'} · ${esc(it.rule)}</div>`;
 }
-function elapsed(it){const m=Math.max(0,Math.floor((now()-it.created)/6e4));const h=Math.floor(m/60);return (h?h+'시간 ':'')+(m%60)+'분째 주차 중'}
+function elapsed(it){const m=Math.max(0,Math.floor((now()-it.created)/6e4));if(m<1)return '방금 주차';const h=Math.floor(m/60);return (h?h+'시간 ':'')+(m%60)+'분째 주차 중'}
 function acts(it){
  const B=(a,t)=>`<button type="button" data-act="${a}" data-id="${esc(it.id)}">${t}</button>`;
  if(it.status==='trash')return B('restore','복구')+B('purge','완전 삭제');
  let a='';
- if(it.cat==='parking')a+=B('out','출차 완료');
+ if(it.cat==='parking')a+=B('out','출차했어요');
  if(it.cat==='coupon')a+=B('code','바코드 보기');
  if(it.cat==='coupon'&&dl&&it.data.expires)a+=B('ics','캘린더에 넣기');
  if(it.cat==='receipt')a+=B('split','나눠 내기');
@@ -1169,6 +1209,9 @@ function acts(it){
  if(dl)a+=B('save','폰에 저장');
  return a+B('del','지우기');
 }
+function meetLine(i){const m=meets(i);const L=m[m.length-1];
+ const locs=m.map((x,k)=>({x,k})).filter(o=>o.k>0&&okLoc(o.x.loc)).slice(-3).map(o=>`<a class="loc" href="${esc(mapUrl(o.x.loc))}" target="_blank" rel="noopener">${md(o.x.t)} 만난 곳</a>`).join(' · ');
+ return `<div class="meet">${m.length>1?`<b class="num">${m.length}번</b> 만남 · 처음 ${md(m[0].t)} · 최근 ${md(L.t)}`:`${md(m[0].t)}에 만남`}${locs?'<br>'+locs:''}</div>`}
 function body(i){
  const d=i.data||{};
  if(i.cat==='parking')return `<div class="kv"><span>위치</span> <b class="num">${esc(d.spot||'-')}</b> ${esc(d.memo||'')}</div><div class="park num">${elapsed(i)}</div>`;
@@ -1177,7 +1220,7 @@ function body(i){
  if(i.cat==='receipt')return `<div class="kv">${esc(d.store||'가게 미확인')} · <b class="num">${esc(won(d.total))}</b></div><div class="kv"><span>${esc(d.date||'')} · ${esc(d.category||'기타')}</span></div>${Array.isArray(d.items)&&d.items.length?`<div class="items">${d.items.slice(0,8).map(x=>esc(x.name)+' '+esc(Number(x.price||0).toLocaleString())).join(' · ')}${d.items.length>8?' …':''}</div>`:''}`;
  if(i.cat==='card')return `<div class="kv"><b>${esc(d.name||'')}</b> ${esc(d.company||'')}</div>${d.phone?`<div class="kv num"><a class="lnk" href="tel:${esc(String(d.phone).replace(/[^0-9+]/g,''))}">${esc(d.phone)}</a> <button type="button" data-copy="${esc(d.phone)}" style="min-height:32px;font-size:12px;padding:0 10px">복사</button></div>`:''}${d.email?`<div class="kv">${esc(d.email)} <button type="button" data-copy="${esc(d.email)}" style="min-height:32px;font-size:12px;padding:0 10px">복사</button></div>`:''}`;
  if(i.cat==='event'){const w=parseWhen(d.start);let dd='';if(w){const n=Math.round((new Date(w.y,w.mo-1,w.d)-new Date(new Date(now()).toDateString()))/DAY);dd=n>0?'D-'+n:n===0?'오늘':''}return `<div class="kv"><b>${esc(whenText(d)||'날짜 미확인')}</b>${dd?`<span class="dday">${dd}</span>`:''}</div>${d.location?`<div class="kv"><span>${esc(d.location)}</span></div>`:''}${d.memo?`<div class="items">${esc(d.memo)}</div>`:''}`}
- if(i.cat==='species')return `<div class="kv"><b>${esc(d.name||i.label)}</b> <span>${esc(d.group||'')}</span></div>${d.sci?`<div class="kv"><span style="font-style:italic">${esc(d.sci)}</span></div>`:''}${d.info?`<div class="kv">${esc(clip(d.info,160))}</div>`:''}${Array.isArray(d.others)&&d.others.length?`<div class="items">비슷한 후보: ${esc(d.others.join(', '))}</div>`:''}${d.memo?`<div class="items">${esc(d.memo)}</div>`:''}`;
+ if(i.cat==='species')return `<div class="kv"><b>${esc(d.name||i.label)}</b> <span>${esc(d.group||'')}</span></div>${d.sci?`<div class="kv"><span style="font-style:italic">${esc(d.sci)}</span></div>`:''}${d.info?`<div class="kv">${esc(clip(d.info,160))}</div>`:''}${Array.isArray(d.others)&&d.others.length?`<div class="items">비슷한 후보: ${esc(d.others.join(', '))}</div>`:''}${d.memo?`<div class="items">${esc(d.memo)}</div>`:''}${meetLine(i)}`;
  if(i.cat==='place'){const r=Math.max(0,Math.min(5,+d.rating||0));return `<div class="kv"><b>${esc(d.name||i.label)}</b> <span>${esc(d.kind||'')}</span>${r?` <span class="stars" aria-label="별점 ${r}점">${'★'.repeat(r)}${'☆'.repeat(5-r)}</span>`:''}</div>${d.address?`<div class="kv"><span>${esc(d.address)}</span></div>`:''}${d.memo?`<div class="kv">${esc(d.memo)}</div>`:''}${d.lat!=null?'<div class="items">사진 위치 정보로 찾은 곳</div>':''}`}
  if(i.cat==='temp')return d.memo?`<div class="kv">${esc(d.memo)}</div>`:'';
  if(i.cat==='document')return `<div class="kv" style="white-space:pre-wrap">${esc(d.text||'')}</div>`;
@@ -1220,7 +1263,7 @@ function panel(){
  if(tab==='notes')return list(I.filter(i=>act(i)&&NOTE_CATS.includes(i.cat)),'필기·슬라이드, 번역, AI 답변과 "기억해줘" 기록이 여기에 모여요');
  if(tab==='report')return reportPanel();
  if(tab==='places')return list(I.filter(i=>act(i)&&i.cat==='place'),'맛있게 먹은 곳, 다시 가고 싶은 곳을 찍고 "이 장소 저장"을 누르면 여기에 모여요');
- if(tab==='dex'){const l=I.filter(i=>act(i)&&i.cat==='species');const g={};for(const i of l)g[i.data.group||'기타']=(g[i.data.group||'기타']||0)+1;return (l.length?`<div class="total"><span>${Object.entries(g).map(([k,v])=>esc(k)+' '+v).join(' · ')}</span><b class="num">${l.length}종</b></div>`:'')+list(l,'꽃, 나무, 동물을 찍고 "도감에 저장"을 누르면 나만의 도감이 만들어져요')}
+ if(tab==='dex'){const l=I.filter(i=>act(i)&&i.cat==='species').sort((a,b)=>lastMeet(b)-lastMeet(a));const g={};for(const i of l)g[i.data.group||'기타']=(g[i.data.group||'기타']||0)+1;return (l.length?`<div class="total"><span>${Object.entries(g).map(([k,v])=>esc(k)+' '+v).join(' · ')}</span><b class="num">${l.length}종${l.some(i=>meets(i).length>1)?' · 만남 '+l.reduce((s,i)=>s+meets(i).length,0)+'번':''}</b></div>`:'')+list(l,'꽃, 나무, 동물을 찍고 "도감에 저장"을 누르면 나만의 도감이 만들어져요')}
  if(tab==='gallery')return list(I.filter(i=>act(i)&&i.cat==='memory'),'추억 사진은 "폰 갤러리에 저장"으로 폰에도 내려받을 수 있어요');
  const tl=I.filter(i=>i.status==='trash');
  return (tl.length?`<div class="total"><span>휴지통 <b class="num">${tl.length}장</b></span><button type="button" data-empty>휴지통 비우기</button></div>`:'')+list(tl,'목적이 끝난 사진이 여기로 와요. 30일 동안 복구할 수 있어요');
@@ -1231,6 +1274,8 @@ function render(){
  const shown=TABS.filter(([k])=>allTabs||ALWAYS_TABS.includes(k)||k===tab||(k==='report'?I.some(act):cnt[k]>0));const hid=TABS.length-shown.length;
  $('#tabs').innerHTML=shown.map(([k,n])=>`<button type="button" role="tab" aria-selected="${k===tab}" data-tab="${k}">${n}${cnt[k]===''?'':` <span class="n num">${cnt[k]}</span>`}</button>`).join('')+(hid||allTabs?`<button type="button" class="more" data-alltabs aria-expanded="${allTabs}">${allTabs?'빈 탭 접기':'+ 빈 탭 '+hid+'개'}</button>`:'');
  const ym=ymd(now()).slice(0,7);const spent=I.filter(i=>i.cat==='receipt'&&rDate(i).slice(0,7)===ym).reduce((s,i)=>s+(+i.data.total||0),0);
+ const pk=I.filter(i=>i.cat==='parking'&&i.status==='active').sort((a,b)=>b.created-a.created);
+ $('#parkTop').innerHTML=pk.map(i=>`<div class="parkb"><img src="${esc(i.thumb)}" alt="주차 사진 크게 보기" data-view="${esc(i.id)}"><div class="pb"><div class="pb-t">내 차 위치</div><div class="pb-s num">${esc(i.data.spot||'위치 미확인')}</div>${i.data.memo?`<div class="pb-m">${esc(i.data.memo)}</div>`:''}<div class="pb-e num">${elapsed(i)}</div></div><button type="button" class="pb-out" data-act="out" data-id="${esc(i.id)}">출차했어요</button></div>`).join('');
  $('#stats').innerHTML=`<span><b class="num">${cnt.temp}</b>장 임시 사진</span><span><b class="num">${cnt.trash}</b>장 휴지통</span><span>이번 달 <b class="num">${esc(won(spent))}</b></span>`;
  $('#today').textContent=md(now())+(OFFSET?` (+${OFFSET}일)`:'');
  $('#panel').innerHTML=panel();
@@ -1271,7 +1316,7 @@ $('#panel').onclick=async e=>{
  if(a==='vcopy'){const d=it.data||{};copyText([d.name,d.company,d.phone,d.email].filter(Boolean).join('\n'),'연락처를 복사했어요');return}
  if(a==='purge'){removeItem(it);toast('완전히 삭제했어요');render();return}
  const back=()=>{it.status='active';delete it.trashed;persist(it);render();toast('되돌렸어요')};
- if(a==='out'){it.status='trash';it.trashed=now();toast('출차 완료! '+elapsed(it).replace('째 주차 중','')+' 주차했어요',back)}
+ if(a==='out'){it.status='trash';it.trashed=now();{const el=elapsed(it);toast(el.includes('째')?'출차 완료! '+el.replace('째 주차 중','')+' 주차했어요':'출차 완료!',back)}}
  if(a==='ext'&&it.expires){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;toast('하루 더 보관해요 · D-'+Math.ceil((it.expires-now())/DAY))}
  if(a==='pin'){it.pinned=!it.pinned;toast(it.pinned?'고정했어요. 자동으로 지우지 않아요':'고정을 풀었어요')}
  if(a==='del'){it.status='trash';it.trashed=now();toast('휴지통으로 옮겼어요',back)}
@@ -1451,7 +1496,8 @@ $('#reset').onclick=e=>{
 };
 
 drawModes();drawSettings();tick();render();
-setInterval(()=>{if(document.hidden||$('#modal').classList.contains('on'))return;const m=tick();if(m||tab==='temp')render()},60000);
+$('#parkTop').onclick=e=>{if(e.target.closest('[data-act],[data-view]'))$('#panel').onclick(e)};
+setInterval(()=>{if(document.hidden||$('#modal').classList.contains('on'))return;const m=tick();if(m||tab==='temp'||S.items.some(i=>i.cat==='parking'&&i.status==='active'))render()},60000);
 }
 </script>
 </body>
