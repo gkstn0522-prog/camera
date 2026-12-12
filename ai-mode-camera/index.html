@@ -377,7 +377,7 @@ function cloudSet(it){
  chain[it.id]=(chain[it.id]||thumbsReady).then(()=>col.doc(it.id).set(clean(it))).then(()=>{delete it._local},e=>{it._local=true;if(e&&e.code==='quota_exceeded')toast('저장 공간이 가득 찼어요. 휴지통을 비워주세요');else if(e&&e.code==='invalid_argument'){cloudOK=false;setSync()}}).then(()=>{pending.delete(it.id);saveLocal()});
 }
 /* 계정에 연결되지 않았을 때 지운 기록은 '지운 목록'에 적어 뒀다가, 연결되면 계정에서도 지워요 (안 그러면 다시 살아나요) */
-function tombAdd(id){if(!S.tomb.includes(id)){S.tomb.push(id);if(S.tomb.length>500)S.tomb.shift();saveLocal()}}
+function tombAdd(id){if(!S.tomb.includes(id)){S.tomb.push(id);if(S.tomb.length>5000)S.tomb.shift();saveLocal()}}
 function tombDone(id){const k=S.tomb.indexOf(id);if(k>=0){S.tomb.splice(k,1);saveLocal()}}
 function cloudDel(id){if(!col){tombAdd(id);return}deleting.add(id);chain[id]=(chain[id]||Promise.resolve()).then(()=>col.doc(id).delete()).then(()=>tombDone(id),()=>tombAdd(id)).then(()=>deleting.delete(id))}
 let cfgT=null;function saveCfg(){saveLocal();clearTimeout(cfgT);cfgT=setTimeout(()=>{if(!col){cfgT=null;return}chain.cfg=(chain.cfg||Promise.resolve()).then(()=>col.doc('cfg').set(Object.assign({_cfg:true},JSON.parse(JSON.stringify(CFG()))))).catch(()=>{}).then(()=>{cfgT=null})},800)}
@@ -454,17 +454,18 @@ const NOTE_CATS=['document','translate','ask'];
 function okLoc(g){return g&&typeof g==='object'&&Number.isFinite(+g.lat)&&Number.isFinite(+g.lng)&&Math.abs(g.lat)<=90&&Math.abs(g.lng)<=180&&!(+g.lat===0&&+g.lng===0)}
 function cleanLoc(g){return okLoc(g)?{lat:Math.round(+g.lat*1e5)/1e5,lng:Math.round(+g.lng*1e5)/1e5}:null}
 /* AI·계정·백업에서 온 값의 모양을 맞춰서, 이상한 값 하나로 화면 전체가 멈추지 않게 해요 */
-const toNum=v=>{if(v==null)return null;if(typeof v==='number')return Number.isFinite(v)?v:null;const t=String(v).replace(/[^\d.-]/g,'');if(!t)return null;const n=+t;return Number.isFinite(n)?n:null};
-const toDay=v=>{if(v==null||v==='')return null;const w=parseWhen(v);return w?w.y+'-'+pad(w.mo)+'-'+pad(w.d):null};
+const toNum=v=>{if(v==null)return null;if(typeof v==='number')return Number.isFinite(v)?v:null;const m=String(v).match(/-?\d[\d,]*(?:\.\d+)?/);if(!m)return null;const n=+m[0].replace(/,/g,'');return Number.isFinite(n)?n:null};
+const toDay=v=>{if(v==null||v==='')return null;const w=parseWhen(v);if(w)return w.y+'-'+pad(w.mo)+'-'+pad(w.d);const s2=String(v).trim().match(/^(\d{2})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})\.?$/);return s2?'20'+s2[1]+'-'+pad(+s2[2])+'-'+pad(+s2[3]):null};
 const toStr=v=>v==null?null:typeof v==='string'?v:typeof v==='object'?null:String(v);
 function normData(k,d){
  if(!d||typeof d!=='object'||Array.isArray(d))d={};
- const arr=a=>(Array.isArray(a)?a:[]).filter(x=>x&&typeof x==='object');
+ const arr=a=>(Array.isArray(a)?a:[]).map(x=>typeof x==='string'&&x.trim()?{name:x.trim()}:x).filter(x=>x&&typeof x==='object');
  if(k==='receipt'){d.items=arr(d.items).map(x=>({name:String(x.name??''),price:toNum(x.price)||0}));d.total=toNum(d.total);if(d.date!=null)d.date=toDay(d.date);for(const f of ['store','category','memo'])if(f in d)d[f]=toStr(d[f])}
  if(k==='food'){d.items=arr(d.items).map(x=>({name:String(x.name??''),kcal:toNum(x.kcal)}));for(const f of ['kcal','carb','protein','fat'])if(f in d)d[f]=toNum(d[f])}
  if(k==='coupon'){if(d.expires!=null)d.expires=toDay(d.expires);for(const f of ['title','code'])if(f in d)d[f]=toStr(d[f])}
  if(k==='event')for(const f of ['title','start','end','location','memo'])if(f in d)d[f]=toStr(d[f]);
  if(k==='species'&&'others' in d)d.others=(Array.isArray(d.others)?d.others:[]).filter(x=>typeof x==='string');
+ if(k==='species'&&'meets' in d){d.meets=arr(d.meets).filter(x=>Number.isFinite(+x.t)).map(x=>okLoc(x.loc)?{t:+x.t,loc:cleanLoc(x.loc)}:{t:+x.t});if(!d.meets.length)delete d.meets}
  for(const f of ['name','company','phone','email','spot','text','memo','label'])if(f in d&&d[f]!=null&&typeof d[f]!=='string')d[f]=toStr(d[f]);
  return d;
 }
@@ -478,12 +479,12 @@ function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i)
 function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
  try{navigator.geolocation.getCurrentPosition(p=>r(p.coords.accuracy>2000?null:cleanLoc({lat:p.coords.latitude,lng:p.coords.longitude})),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:120000})}catch(e){r(null)}})}
 const mapUrl=g=>`https://map.kakao.com/link/map/${encodeURIComponent('찍은 곳')},${g.lat},${g.lng}`;
-S.cfg=fixCfg(S.cfg);if(!Array.isArray(S.tomb))S.tomb=[];S.tomb=S.tomb.filter(x=>typeof x==='string'&&/^[\w-]{1,64}$/.test(x)).slice(-500);
+S.cfg=fixCfg(S.cfg);if(!Array.isArray(S.tomb))S.tomb=[];S.tomb=S.tomb.filter(x=>typeof x==='string'&&/^[\w-]{1,64}$/.test(x)).slice(-5000);
 const KEEP_DATA=['receipt','card'];
 const offRule=it=>it.cat==='receipt'?'사진 정리됨 · 가계부 기록은 남아요':'사진 정리됨 · 연락처는 남아요';
 S.items=S.items.filter(i=>i&&typeof i==='object'&&i.id).map(fixItem);
 /* 예전 버전에서 사진 기한이 지나 휴지통에 간 영수증·명함은 기록으로 되살려요 */
-function migrateKeep(i){if(KEEP_DATA.includes(i.cat)&&i.status==='trash'&&i.expires&&i.trashed>=i.expires){i.status='active';i.photoOff=i.trashed;delete i.trashed;i.expires=null;i.rule=offRule(i);return true}return false}
+function migrateKeep(i){if(KEEP_DATA.includes(i.cat)&&i.status==='trash'&&!i.pinned&&!i.upd&&i.expires&&i.trashed>=i.expires){i.status='active';i.photoOff=i.trashed;delete i.trashed;i.expires=null;i.rule=offRule(i);return true}return false}
 {let ch=0;for(const i of S.items)if(migrateKeep(i)){i._local=true;ch++}if(ch)saveLocal()}
 const GO={food:'diet',receipt:'ledger',parking:'temp',card:'contacts',coupon:'temp',event:'temp',place:'places',species:'dex',document:'notes',memory:'gallery',temp:'temp',translate:'notes',ask:'notes'};
 let tab='temp',cur=null,ai=null,dl=null,tts=null,dict=null,mode='ai';
@@ -607,12 +608,12 @@ const spKey=d=>String(d&&d.name||'').replace(/\s+/g,'').toLowerCase();
 const sciKey=d=>String(d&&d.sci||'').trim().toLowerCase();
 function spSave(c,fix){const sp=c.ai&&c.ai.species;if(!sp||c.spSaved)return;
  const ex=dexFind(sp);
- if(ex){const g=c.here||(CFG().autoLoc?cleanLoc(c.gps):null);const m=meets(ex).slice(-49);m.push(g?{t:now(),loc:g}:{t:now()});ex.data.meets=m;persist(ex);c.spSaved=true;c.spId=ex.id;c.spMeet=m.length;if(cur===c)suggest(c.ai);render();toast(fix?`도감을 ${ro(String(sp.name))} 고쳤어요 · ${m.length}번째 만남`:`이미 도감에 있어요 · ${m.length}번째 만남`);return}
+ if(ex){const g=c.here||(CFG().autoLoc?cleanLoc(c.gps):null);const m=meets(ex).slice(-49);const tt=now();m.push(g?{t:tt,loc:g}:{t:tt});ex.data.meets=m;persist(ex);c.spT=tt;c.spSaved=true;c.spId=ex.id;c.spMeet=m.length;if(cur===c)suggest(c.ai);render();toast(fix?`도감을 ${ro(String(sp.name))} 고쳤어요 · ${m.length}번째 만남`:`이미 도감에 있어요 · ${m.length}번째 만남`);return}
  const it=makeItem('species',{label:String(sp.name||'생물').slice(0,40),species:{group:sp.group||'',name:sp.name||'',sci:sp.sci||'',confidence:sp.confidence,others:Array.isArray(sp.others)?sp.others.slice(0,3):[],info:sp.info||''}},c.thumb,c.file||c.thumb);
  c.spSaved=true;c.spId=it.id;c.spMeet=1;if(cur===c)suggest(c.ai);render();toast(fix?`도감을 ${ro(String(sp.name))} 고쳤어요`:'도감에 저장했어요');
 }
 /* 이미 저장한 뒤 다시 판단이 바뀌면, 앞서 넣은 것을 거두고 새 이름으로 다시 넣어요 */
-function spUnsave(c){const it=S.items.find(i=>i.id===c.spId);if(it){if(c.spMeet>1){const m=meets(it);m.pop();it.data.meets=m;persist(it)}else removeItem(it)}c.spSaved=false;c.spId=null;c.spMeet=0}
+function spUnsave(c){const it=S.items.find(i=>i.id===c.spId);if(it){if(c.spMeet>1){const m=meets(it);const k=m.findIndex(x=>x.t===c.spT);if(k>=0)m.splice(k,1);it.data.meets=m;persist(it)}else removeItem(it)}c.spSaved=false;c.spId=null;c.spMeet=0}
 function dexFind(sp){const k=spKey(sp),c=sciKey(sp);if(!k&&!c)return null;return S.items.find(i=>i.cat==='species'&&i.status==='active'&&((k&&spKey(i.data)===k)||(c&&sciKey(i.data)===c)))||null}
 const meets=i=>Array.isArray(i.data.meets)&&i.data.meets.length?i.data.meets:[{t:i.created,loc:i.loc||null}];
 const lastMeet=i=>{const m=meets(i);return +m[m.length-1].t||i.created};
@@ -783,7 +784,7 @@ $('#sheet').addEventListener('change',async e=>{
  let b2;try{b2=await shrink(f,1024)}catch(x){toast('이 사진 형식은 열 수 없어요');return}
  me.more=(me.more||[]).concat(b2).slice(-2);me.spBusy=true;suggest(me.ai);
  try{const r=await callAI(SPPROMPT(me.ai.species),null,{json:true,images:[me.blob,...me.more]});if(cur!==me)return;
-  const sp=r&&(r.species||r);if(sp&&sp.name){const before=(me.ai.species||{}).name;const was=me.spSaved,changed=spKey(me.ai.species)!==spKey(sp);me.ai.species={group:sp.group||'',name:String(sp.name),sci:sp.sci||'',confidence:+sp.confidence||0,others:Array.isArray(sp.others)?sp.others.slice(0,2):[],info:sp.info||''};if(was&&changed){spUnsave(me);spSave(me,true)}else if(was){const it=S.items.find(i=>i.id===me.spId);if(it&&me.spMeet===1){Object.assign(it.data,{sci:me.ai.species.sci||it.data.sci,confidence:me.ai.species.confidence,info:me.ai.species.info||it.data.info});persist(it);render()}toast(sp.name+' 맞는 것 같아요')}else toast(before&&before!==sp.name?`다시 보니 ${sp.name} 같아요`:`${sp.name}${(+sp.confidence||0)>=.5?' 맞는 것 같아요':' 일 수도 있어요'}`)}
+  const sp=r&&(r.species||r);if(sp&&sp.name){const before=(me.ai.species||{}).name;const was=me.spSaved,changed=spKey(me.ai.species)!==spKey(sp);me.ai.species={group:sp.group||'',name:String(sp.name),sci:sp.sci||'',confidence:+sp.confidence||0,others:Array.isArray(sp.others)?sp.others.slice(0,2):[],info:sp.info||''};if(was&&changed){spUnsave(me);spSave(me,true)}else if(was){const it=S.items.find(i=>i.id===me.spId);if(it&&me.spMeet===1){Object.assign(it.data,{sci:me.ai.species.sci||it.data.sci,confidence:me.ai.species.confidence,info:me.ai.species.info||it.data.info});persist(it);render()}toast(sp.name+' 맞는 것 같아요')}else toast(before&&before!==sp.name?`다시 보니 ${sp.name} 같아요`:`${sp.name}${(+sp.confidence||0)>=.5?' 맞는 것 같아요':'일 수도 있어요'}`)}
   else toast('다시 봐도 잘 모르겠어요')}
  catch(x){if(cur===me)toast('AI가 읽지 못했어요')}
  finally{me.spBusy=false;if(cur===me)suggest(me.ai)}
@@ -1210,12 +1211,13 @@ function tick(){
  const t=now();let moved=0;const mv=[],cw=[];
  for(const it of [...S.items]){
   if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){if(KEEP_DATA.includes(it.cat)){it.photoOff=t;it.expires=null;it.rule=offRule(it)}else{it.status='trash';it.trashed=t}persist(it);moved++;mv.push(it)}
-  else if(it.photoOff&&!it.photoGone&&it.photoOff+30*DAY<=t){it.photoGone=true;delImg(it.id);persist(it)}
+  else if(it.photoOff&&!it.photoGone&&it.photoOff+30*DAY<=t){it.photoGone=true;delImg(it.id);delImg(it.id+'_o');persist(it)}
   else if(it.status==='trash'&&it.trashed+30*DAY<=t)removeItem(it);
   else if(it.status==='active'&&it.cat==='coupon'&&it.data.expires&&it.expires-t<=2*DAY&&it.expires>t&&it.warned!==ymd(t)&&!warned.has(it.id)){warned.add(it.id);it.warned=ymd(t);persist(it);cw.push(`${it.label} ${it.data.expires===ymd(t)?'오늘':'내일'}까지`)}
  }
- if(cw.length&&!moved)toast(`쿠폰 유효기간: ${cw.slice(0,2).join(', ')}${cw.length>2?` 외 ${cw.length-2}개`:''}`);
- if(moved)toast(`목적이 끝난 사진 ${moved}장을 정리했어요`,()=>{const n=now();for(const it of mv){if(it.photoOff&&!it.photoGone&&it.status==='active'){delete it.photoOff;applyRule(it);it.expires=n+DAY;persist(it);continue}if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
+ const cwT=cw.length?`쿠폰 유효기간: ${cw.slice(0,2).join(', ')}${cw.length>2?` 외 ${cw.length-2}개`:''}`:'';
+ if(cwT&&!moved)toast(cwT);
+ if(moved)toast(`목적이 끝난 사진 ${moved}장을 정리했어요${cwT?' · '+cwT:''}`,()=>{const n=now();for(const it of mv){if(it.photoOff&&!it.photoGone&&it.status==='active'){delete it.photoOff;applyRule(it);it.expires=n+DAY;persist(it);continue}if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
  return moved;
 }
 
@@ -1259,7 +1261,7 @@ function acts(it){
  if(CAN_SHARE&&it.status==='active')a+=B('share',it.expires?'공유 후 정리':'공유');
  if(it.expires&&!it.pinned)a+=B('ext','하루 더');
  if(it.expires)a+=B('pin',it.pinned?'고정 해제':'고정');
- if(dl)a+=B('save','폰에 저장');
+ if(dl&&!it.photoGone)a+=B('save','폰에 저장');
  return a+B('del','지우기');
 }
 function meetLine(i){const m=meets(i);const L=m[m.length-1];
@@ -1335,11 +1337,15 @@ function render(){
  if(panelBusy())panelDirty=true;else{panelDirty=false;$('#panel').innerHTML=panel()}
 }
 let allTabs=false;const ALWAYS_TABS=['temp','notes'];
-$('#tabs').onclick=e=>{if(e.target.closest('[data-alltabs]')){allTabs=!allTabs;render();return}const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;if(Q){Q='';$('#q').value=''}render()}};
+$('#tabs').onclick=e=>{endInput(e);if(e.target.closest('[data-alltabs]')){allTabs=!allTabs;render();return}const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;if(Q){Q='';$('#q').value=''}render()}};
 function panelBusy(){const a=document.activeElement;return !!(a&&a!==document.body&&$('#panel').contains(a)&&a.matches('input,textarea,select'))}var panelDirty=false;
-$('#panel').addEventListener('focusout',()=>setTimeout(()=>{if(panelDirty&&!panelBusy()){panelDirty=false;$('#panel').innerHTML=panel()}},0));
+$('#panel').addEventListener('focusout',()=>setTimeout(()=>{if(panelDirty&&!panelBusy()){panelDirty=false;$('#panel').innerHTML=panel()}},400));
 $('#q').oninput=e=>{Q=e.target.value.trim();$('#panel').innerHTML=panel()};
-$('#panel').onchange=e=>{if(e.target.id==='goal'){CFG().goal=Math.max(0,Math.round(+e.target.value||0));saveCfg();render()}};
+$('#panel').onchange=e=>{if(e.target.id==='goal'){const g=Math.round(+e.target.value);if(g>0)CFG().goal=Math.min(10000,g);saveCfg();
+ /* Enter로 마치면 바로 그리고, 다른 버튼을 눌러 빠져나가면 그 버튼이 눌린 뒤에 그려요 (먼저 그리면 버튼이 사라져 눌리지 않아요) */
+ if(document.activeElement===e.target){e.target.blur();render()}else panelDirty=true}};
+/* 입력칸에 글자를 넣던 중에 다른 버튼을 누르면 먼저 입력을 마쳐서 화면이 바로 바뀌게 해요 (아이폰은 버튼을 눌러도 입력칸이 그대로일 때가 있어요) */
+function endInput(e){const a=document.activeElement;if(a&&a!==document.body&&$('#panel').contains(a)&&a.matches('input,textarea,select')&&!(e&&a.contains(e.target)))a.blur()}
 /* 화면 이동 · 임시 보관 기간 */
 const go=cam=>{(cam?$('#camSec'):$('#orgSec')).scrollIntoView({behavior:'smooth',block:'start'})};
 $('#navCam').onclick=()=>go(true);$('#navOrg').onclick=()=>go(false);
@@ -1347,7 +1353,7 @@ try{new IntersectionObserver(es=>{for(const e of es){const on=e.isIntersecting;$
 function seg(){const tl=$('#tsLab');if(tl)tl.innerHTML='임시 촬영<small class="tdays">'+(+CFG().tempDays||7)+'일 뒤 정리</small>';$('#seg').innerHTML='임시 촬영 보관 '+[1,3,7,30].map(n=>`<button type="button" data-days="${n}" aria-pressed="${CFG().tempDays===n}">${n}일</button>`).join('')}
 $('#seg').onclick=e=>{const b=e.target.closest('[data-days]');if(!b)return;CFG().tempDays=+b.dataset.days;saveCfg();seg()};
 seg();
-$('#panel').onclick=async e=>{
+$('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInput(e);
  const cp=e.target.closest('[data-copy]');if(cp){try{await navigator.clipboard.writeText(cp.dataset.copy);toast('복사했어요: '+cp.dataset.copy)}catch(x){toast('복사가 막혀 있어요. 길게 눌러 복사해 주세요')}return}
  const em=e.target.closest('[data-empty]');if(em){if(!em.dataset.armed){em.dataset.armed='1';em.textContent='한 번 더 누르면 완전 삭제';setTimeout(()=>{if(em.isConnected){delete em.dataset.armed;em.textContent='휴지통 비우기'}},3000);return}
   const l=S.items.filter(i=>i.status==='trash');for(const it of l)removeItem(it);render();toast(l.length+'장을 완전히 삭제했어요');return}
@@ -1488,7 +1494,7 @@ async function openViewer(id){
  const b=await imgBlob(id);if(tok!==vTok)return;/* 빠르게 넘기면 늦게 온 사진은 버려요 */
  if(vUrl)URL.revokeObjectURL(vUrl);vUrl=b?URL.createObjectURL(b):null;
  $('#vImg').src=vUrl||viewing.thumb;$('#viewer').classList.add('on');
- if(!b)toast('원본 사진은 찍은 기기에만 있어요');
+ if(!b)toast(it.photoGone?'사진은 정리됐어요. 기록만 남아 있어요':'원본 사진은 찍은 기기에만 있어요');
 }
 $('#vClose').onclick=()=>{$('#viewer').classList.remove('on','white');$('#vCode').hidden=true;viewing=null};
 /* 크게 보기에서 옆으로 넘기기: 지금 보이는 탭의 순서대로 */
