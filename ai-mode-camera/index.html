@@ -803,7 +803,7 @@ function aiFail(e,retry){
 }
 /* ---------- QR · 바코드 (폰 안에서 읽기, AI 안 씀) ---------- */
 let jsqrP=null;
-function loadJsQR(){if(window.jsQR)return Promise.resolve(window.jsQR);if(!jsqrP)jsqrP=new Promise(res=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';const to=setTimeout(()=>{jsqrP=null;qrWarn();res(null)},5000);sc.onload=()=>{clearTimeout(to);res(window.jsQR||null)};sc.onerror=()=>{clearTimeout(to);jsqrP=null;qrWarn();res(null)};document.head.appendChild(sc)});return jsqrP}
+function loadJsQR(){if(window.jsQR)return Promise.resolve(window.jsQR);if(!jsqrP)jsqrP=(async()=>{for(const src of['jsQR.js','https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js']){const ok=await new Promise(res=>{const sc=document.createElement('script');sc.src=src;const to=setTimeout(()=>{sc.remove();res(false)},5000);sc.onload=()=>{clearTimeout(to);res(!!window.jsQR)};sc.onerror=()=>{clearTimeout(to);sc.remove();res(false)};document.head.appendChild(sc)});if(ok)return window.jsQR}jsqrP=null;qrWarn();return null})();return jsqrP}
 let qrWarned=false;function qrWarn(){if(qrWarned)return;qrWarned=true;toast('QR 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요')}
 async function scanCodes(file){
  const res={qr:null,bar:null};
