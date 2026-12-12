@@ -32,7 +32,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 </style>
 <header class="top">
   <h1>올인원 AI 카메라</h1>
-  <p>그냥 찍으세요. AI가 무엇을 왜 찍었는지 알아보고 필요한 정보는 알맞은 곳에 넣어요. 외국어는 번역하고, 궁금한 건 물어보면 답해줘요. 다 쓴 사진은 스스로 정리해요.</p>
+  <p>그냥 찍으세요. 주차 위치, 영수증, 메모를 AI가 알아보고 알맞은 곳에 정리해요. 설치 없이 링크 하나로 바로 써요.</p>
   <div class="stats" id="stats"></div>
 </header>
 
@@ -72,12 +72,12 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
     <img id="prev" alt="" hidden>
     <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
     <div class="mode">AI 모드</div>
-    <div class="hint" id="hint">셔터를 누르면 폰 카메라가 열려요<br>잠깐 쓰고 지울 사진은 <b>임시 촬영</b>으로 찍으면 정한 기간 뒤 정리돼요</div>
+    <div class="hint" id="hint">주차 위치 · 영수증 · 메모<br><b>찍기만 하면</b> 알아서 정리해요</div>
     <div class="tpanel" id="tpanel">
       <div class="tlang"><span>자동 감지 →</span><select id="tto" aria-label="번역할 언어"></select><span id="tdet"></span></div>
       <textarea id="tin" maxlength="1000" placeholder="번역할 말을 입력하거나 '말하기'를 누르세요. 쓰는 동안 바로 번역돼요. 메뉴판·표지판은 셔터로 찍으면 돼요." aria-label="번역할 글"></textarea>
       <div class="tout" id="tout"><span class="lab" id="tlab">번역</span><span id="toutT"></span></div>
-      <div class="row"><button type="button" class="mic" data-tmic aria-pressed="false" hidden>말하기</button><button type="button" data-tsay hidden>읽어주기</button><button type="button" data-tcopy>복사</button><button type="button" data-tsave>노트에 저장</button><button type="button" data-tclear>지우기</button></div>
+      <div class="row"><button type="button" class="mic" data-tmic aria-pressed="false" hidden>말하기</button><button type="button" data-tsay hidden>읽어주기</button><button type="button" data-tcopy>복사</button><button type="button" data-tsave>메모에 저장</button><button type="button" data-tclear>지우기</button></div>
     </div>
     <div class="tpanel" id="apanel">
       <p class="lead">궁금한 물건을 셔터로 찍어보세요<br>"이게 뭐야?" "사용설명서 요약" "이거 기억해줘"</p>
@@ -398,17 +398,17 @@ function removeItem(it){S.items=S.items.filter(i=>i!==it);saveLocal();delImg(it.
 const CAT={
  food:{name:'음식',ask:'칼로리 기록할까요?',yes:'식단에 기록'},
  receipt:{name:'영수증',ask:'가계부에 넣을까요?',yes:'가계부에 넣기'},
- parking:{name:'주차 위치',ask:'주차 위치로 저장할까요?',yes:'주차 위치 저장'},
+ parking:{name:'주차 위치',ask:'주차 기록할까요?',yes:'주차 기록하기'},
  card:{name:'명함',ask:'연락처에 저장할까요?',yes:'연락처 저장'},
  coupon:{name:'쿠폰',ask:'유효기간을 기록할까요?',yes:'쿠폰함에 넣기'},
  event:{name:'일정',ask:'캘린더에 넣을까요?',yes:'캘린더에 넣기'},
  place:{name:'내 장소',ask:'',yes:'내 장소에 저장'},
  species:{name:'도감',ask:'',yes:'도감에 저장'},
- document:{name:'필기·슬라이드',ask:'글자만 뽑아 수업 노트로 저장할까요?',yes:'노트로 저장'},
+ document:{name:'메모·필기',ask:'글자만 뽑아 메모로 저장할까요?',yes:'메모로 저장'},
  memory:{name:'일반 사진',ask:'추억 사진이에요',yes:'폰 갤러리에 저장'},
  temp:{name:'임시 사진',ask:'임시 사진으로 보관할까요?',yes:'7일만 보관'},
- translate:{name:'번역',ask:'',yes:'노트에 저장'},
- ask:{name:'AI 답변',ask:'',yes:'노트에 저장'}
+ translate:{name:'번역',ask:'',yes:'메모에 저장'},
+ ask:{name:'AI 답변',ask:'',yes:'메모에 저장'}
 };
 const PICKABLE=Object.keys(CAT).filter(k=>!['translate','ask','place','species'].includes(k));
 const KINDS=['맛집','카페','술집','여행지','쇼핑','기타'];
@@ -429,7 +429,7 @@ const FIELDS={
  translate:[['translated','번역','area'],['original','원문','area'],['lang','원문 언어','text']],
  ask:[['q','질문','text'],['a','답변','area']]
 };
-const TABS=[['temp','임시함'],['diet','식단'],['ledger','가계부'],['places','내 장소'],['contacts','연락처'],['notes','노트'],['gallery','갤러리'],['dex','도감'],['report','이번 주'],['trash','휴지통']];
+const TABS=[['temp','임시함'],['diet','식단'],['ledger','가계부'],['places','내 장소'],['contacts','연락처'],['notes','메모'],['gallery','갤러리'],['dex','도감'],['report','이번 주'],['trash','휴지통']];
 const NOTE_CATS=['document','translate','ask'];
 /* 모르는 종류의 기록(예전 버전·다른 기기)이 있어도 화면 전체가 멈추지 않게 일반 사진으로 보여줘요 */
 function okLoc(g){return g&&typeof g==='object'&&Number.isFinite(+g.lat)&&Number.isFinite(+g.lng)&&Math.abs(g.lat)<=90&&Math.abs(g.lng)<=180&&!(+g.lat===0&&+g.lng===0)}
@@ -678,7 +678,7 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-qsave')){const q=parseQR(cur.qr);cur.ai={category:'document',label:('QR: '+(q.host||q.ssid||q.name||q.title)).slice(0,40),document:{text:cur.qr}};accept('document');return}
  if(b.hasAttribute('data-trin')){inlineTr();return}
  if(b.hasAttribute('data-trsay')){say(cur.trIn&&cur.trIn.translated);return}
- if(b.hasAttribute('data-trsave')){const v=cur.trIn;if(!v||v.saved)return;makeItem('translate',{label:v.label||'번역',translate:{lang:v.lang,target:v.target,original:v.original,translated:v.translated}},cur.thumb,cur.file);v.saved=true;suggest(cur.ai);render();toast('번역을 노트에 저장했어요');return}
+ if(b.hasAttribute('data-trsave')){const v=cur.trIn;if(!v||v.saved)return;makeItem('translate',{label:v.label||'번역',translate:{lang:v.lang,target:v.target,original:v.original,translated:v.translated}},cur.thumb,cur.file);v.saved=true;suggest(cur.ai);render();toast('번역을 메모에 저장했어요');return}
  if(b.hasAttribute('data-savetr')){const v=cur.tr||{};cur.ai={category:'translate',label:v.label||'번역',translate:{lang:v.lang,target:v.target,original:v.original,translated:v.translated}};accept('translate');return}
  if(b.hasAttribute('data-saveask')){saveAsk(false);return}
  if(b.hasAttribute('data-rt')){const p=cur.ai&&cur.ai.retouch;const it=accept('memory');openRetouch(it,p);return}
@@ -702,14 +702,14 @@ function makeItem(k,v,thumb,file){
 function accept(k){
  const pm=$('#pmemo');if(k==='parking'&&pm&&pm.value.trim()&&cur.ai){cur.ai.parking=Object.assign({},cur.ai.parking,{memo:pm.value.trim()})}
  const it=makeItem(k,cur.ai||{},cur.thumb,cur.file||cur.thumb);
- toast({food:'식단에 기록했어요',receipt:'가계부에 넣었어요. 영수증 사진은 7일 뒤 정리돼요',parking:'주차 위치를 저장했어요. 출차하면 사진이 정리돼요',card:'연락처에 저장했어요. 명함 사진은 내일 정리돼요',coupon:'쿠폰함에 넣었어요. 캘린더에 넣으면 폰이 알려줘요',event:'받은 파일을 열면 폰 캘린더에 추가돼요',document:'수업 노트로 저장했어요',memory:'추억 사진으로 보관했어요',translate:'노트에 번역을 저장했어요',ask:'노트에 저장했어요',temp:`임시함에 넣었어요. ${CFG().tempDays}일 뒤 정리돼요`}[k]);
+ toast({food:'식단에 기록했어요',receipt:'가계부에 넣었어요. 영수증 사진은 7일 뒤 정리돼요',parking:'주차 위치를 저장했어요. 출차하면 사진이 정리돼요',card:'연락처에 저장했어요. 명함 사진은 내일 정리돼요',coupon:'쿠폰함에 넣었어요. 캘린더에 넣으면 폰이 알려줘요',event:'받은 파일을 열면 폰 캘린더에 추가돼요',document:'메모로 저장했어요',memory:'추억 사진으로 보관했어요',translate:'메모에 번역을 저장했어요',ask:'메모에 저장했어요',temp:`임시함에 넣었어요. ${CFG().tempDays}일 뒤 정리돼요`}[k]);
  tab=GO[k];resetVF();render();return it;
 }
 
 $('#sheet').onkeydown=e=>{if(e.key==='Enter'&&e.target.id==='qin'&&!e.isComposing){e.preventDefault();ask(e.target.value)}};
 /* ---------- 모드 ---------- */
 const MODES=[['ai','AI 모드'],['translate','번역'],['ask','물어보기']];
-const HINT={ai:'셔터를 누르면 폰 카메라가 열려요<br>잠깐 쓰고 지울 사진은 <b>임시 촬영</b>으로 찍으면 정한 기간 뒤 정리돼요',translate:'',ask:''};
+const HINT={ai:'주차 위치 · 영수증 · 메모<br><b>찍기만 하면</b> 알아서 정리해요',translate:'',ask:''};
 function drawModes(){$('#modes').innerHTML=MODES.map(([k,n])=>`<button type="button" data-mode="${k}" aria-pressed="${k===mode}">${n}</button>`).join('');$('.mode').textContent=MODES.find(m=>m[0]===mode)[1];$('#hint').innerHTML=HINT[mode];tShow()}
 $('#modes').onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;mode=b.dataset.mode;resetVF();drawModes()};
 function busySheet(w,a){$('#vf').classList.add('busy');sheet(`<div class="what">${w}</div><div class="ask">${a}</div><div class="row"><button type="button" data-cancel>취소</button></div>`)}
@@ -758,7 +758,7 @@ function qrSheet(){
   body=`<div class="ans">${esc(t)}</div>`;btns='<button type="button" class="yes" data-qcopy="all">복사</button>'+(tts?`<button type="button" data-say>${speaking?'멈추기':'읽어주기'}</button>`:'');
  }
  sheet(`<div class="what">QR 코드 · ${q.title} · AI 안 씀</div>${body}
- <div class="row">${btns}<button type="button" data-qsave>노트에 저장</button><button type="button" data-temp>임시 ${CFG().tempDays}일</button>${ai?'<button type="button" data-qai>AI로 분석</button>':''}<button type="button" data-cancel>닫기</button></div>
+ <div class="row">${btns}<button type="button" data-qsave>메모에 저장</button><button type="button" data-temp>임시 ${CFG().tempDays}일</button>${ai?'<button type="button" data-qai>AI로 분석</button>':''}<button type="button" data-cancel>닫기</button></div>
  <div class="ctx">모르는 곳에 붙은 QR은 주소를 꼭 확인하고 여세요</div>`);
 }
 
@@ -796,7 +796,7 @@ $('#tpanel').onclick=e=>{
  if(b.hasAttribute('data-tsave')){
   if(!tRes||!tRes.tr){toast('번역이 끝난 뒤 저장할 수 있어요');return}
   const [lang,target]=(tRes.lab||'').split(/\s*→\s*/);
-  makeItem('translate',{label:clip(tRes.src,20),translate:{lang:lang||'',target:target||'',original:tRes.src,translated:tRes.tr}},demoThumb('번역','#2f6fb0'),null);render();toast('노트에 저장했어요');
+  makeItem('translate',{label:clip(tRes.src,20),translate:{lang:lang||'',target:target||'',original:tRes.src,translated:tRes.tr}},demoThumb('번역','#2f6fb0'),null);render();toast('메모에 저장했어요');
  }
 };
 /* ---------- 종 구분 (꽃·나무·동물 품종) ---------- */
@@ -902,7 +902,7 @@ function trBox(){
  if(!t)return `<div class="trbox"><button type="button" data-trin ${fg?'class="yes"':''}>번역 · 언어 자동 감지${fg?' (외국어가 보여요)':''}</button></div>`;
  if(t==='busy')return '<div class="trbox"><div class="what">번역 중…</div></div>';
  if(t.err)return '<div class="trbox"><div class="what">번역하지 못했어요</div><button type="button" data-trin>다시 시도</button></div>';
- return `<div class="trbox"><div class="what">${esc(t.lang||'원문')} → ${esc(t.target||'')}</div><div class="ans">${esc(t.translated||'')}</div><div class="row">${tts?`<button type="button" data-trsay>${speaking?'멈추기':'읽어주기'}</button>`:''}${t.saved?'<span class="what">노트에 저장됨</span>':'<button type="button" data-trsave>번역만 노트에 저장</button>'}</div></div>`;
+ return `<div class="trbox"><div class="what">${esc(t.lang||'원문')} → ${esc(t.target||'')}</div><div class="ans">${esc(t.translated||'')}</div><div class="row">${tts?`<button type="button" data-trsay>${speaking?'멈추기':'읽어주기'}</button>`:''}${t.saved?'<span class="what">메모에 저장됨</span>':'<button type="button" data-trsave>번역만 메모에 저장</button>'}</div></div>`;
 }
 async function inlineTr(){
  if(!cur||!ai||cur.trIn==='busy')return;const mine=cur;cur.trIn='busy';suggest(cur.ai);
@@ -924,7 +924,7 @@ function trSheet(v){
  sheet(`<div class="what">${esc(v.lang||'원문')} → ${esc(v.target||'한국어')}</div>
  <div class="ans">${esc(v.translated||'')}</div>
  ${v.original?`<details><summary class="what">원문 보기</summary><div class="orig">${esc(v.original)}</div></details>`:''}
- <div class="row">${tts?'<button type="button" data-say>읽어주기</button>':''}<button type="button" class="yes" data-savetr>노트에 저장</button><button type="button" data-temp>임시 ${CFG().tempDays}일</button><button type="button" data-cancel>닫기</button></div>`);
+ <div class="row">${tts?'<button type="button" data-say>읽어주기</button>':''}<button type="button" class="yes" data-savetr>메모에 저장</button><button type="button" data-temp>임시 ${CFG().tempDays}일</button><button type="button" data-cancel>닫기</button></div>`);
 }
 /* ---------- 물어보기 ---------- */
 function askSheet(){
@@ -933,7 +933,7 @@ function askSheet(){
  sheet(`${cur.from?`<div class="what" style="margin-bottom:4px">정리함 사진 · ${esc(cur.from.label)}</div>`:''}${h.length?h.map((x,k)=>`<div class="what">Q. ${esc(x.q)}</div><div class="ans" ${k===h.length-1?'id="liveAns"':''}>${esc(x.a||'생각 중…')}</div>`).join(''):'<div class="ask">무엇이 궁금하세요?</div>'}
  ${h.length?'':`<div class="chips">${QCHIPS.map(q=>`<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`}
  <div class="qrow"><input id="qin" type="text" maxlength="200" enterkeyhint="send" placeholder="${h.length?'이어서 물어보기':'직접 물어보기'}" aria-label="질문">${dict?'<button type="button" class="mic" data-mic aria-pressed="false">말하기</button>':''}<button type="button" class="yes" data-askgo style="flex:none">묻기</button></div>
- <div class="row">${cur.ai&&cur.ai.category?'<button type="button" data-back>← 뒤로</button>':''}${cur.manual?`<a class="btn2" href="https://www.google.com/search?q=${encodeURIComponent(cur.manual+' 사용설명서')}" target="_blank" rel="noopener noreferrer">공식 설명서 찾기</a>`:''}${last&&last.a&&tts?'<button type="button" data-say>읽어주기</button>':''}${last&&last.a?'<button type="button" data-acopy>답변 복사</button><button type="button" data-saveask>노트에 저장</button>':''}<button type="button" data-cancel>닫기</button></div>`);
+ <div class="row">${cur.ai&&cur.ai.category?'<button type="button" data-back>← 뒤로</button>':''}${cur.manual?`<a class="btn2" href="https://www.google.com/search?q=${encodeURIComponent(cur.manual+' 사용설명서')}" target="_blank" rel="noopener noreferrer">공식 설명서 찾기</a>`:''}${last&&last.a&&tts?'<button type="button" data-say>읽어주기</button>':''}${last&&last.a?'<button type="button" data-acopy>답변 복사</button><button type="button" data-saveask>메모에 저장</button>':''}<button type="button" data-cancel>닫기</button></div>`);
 }
 async function ask(q){
  q=String(q||'').trim();if(!q||!cur)return;
