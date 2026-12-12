@@ -468,6 +468,9 @@ function normData(k,d){
  return d;
 }
 function normAI(v){if(!v||typeof v!=='object')return {};for(const k of Object.keys(CAT))if(v[k]&&typeof v[k]==='object')v[k]=normData(k,v[k]);if(v.label!=null)v.label=String(v.label);return v}
+/* 검색은 화면에 보이는 값만 (필드 이름·좌표·시각은 빼고) */
+const SKIP_S=new Set(['meets','lat','lng','loc','confidence','days','retouch','retouched','kcal','carb','protein','fat']);
+function sText(d){const o=[];const w=(v,k)=>{if(v==null||SKIP_S.has(k))return;if(typeof v==='string')o.push(v);else if(typeof v==='number'){if(k==='total'||k==='price')o.push(String(v),v.toLocaleString())}else if(Array.isArray(v))v.forEach(x=>w(x,k));else if(typeof v==='object')for(const kk in v)w(v[kk],kk)};w(d,'');return o.join(' ')}
 function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i){i.data=normData(i.cat,i.data);if(!Number.isFinite(+i.created)||!i.created)i.created=Date.now();else i.created=+i.created;if(i.status!=='active'&&i.status!=='trash')i.status='active';if(i.status==='trash'&&!Number.isFinite(+i.trashed))i.trashed=Date.now();if(typeof i.label!=='string')i.label=String(i.label??CAT[i.cat].name);if(typeof i.thumb!=='string')i.thumb=''}if(i&&'loc' in i){const g=cleanLoc(i.loc);if(g)i.loc=g;else delete i.loc}return i}
 /* 찍는 순간 현재 위치 (설정에서 켰을 때만) */
 function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
@@ -600,6 +603,14 @@ JSON 하나만 답해: {"group":"꽃|나무|풀|동물|새|곤충|물고기|버�
 /* 도감: 같은 종은 한 칸에 '만남'으로 쌓기 */
 const spKey=d=>String(d&&d.name||'').replace(/\s+/g,'').toLowerCase();
 const sciKey=d=>String(d&&d.sci||'').trim().toLowerCase();
+function spSave(c,fix){const sp=c.ai&&c.ai.species;if(!sp||c.spSaved)return;
+ const ex=dexFind(sp);
+ if(ex){const g=c.here||(CFG().autoLoc?cleanLoc(c.gps):null);const m=meets(ex).slice(-49);m.push(g?{t:now(),loc:g}:{t:now()});ex.data.meets=m;persist(ex);c.spSaved=true;c.spId=ex.id;c.spMeet=m.length;if(cur===c)suggest(c.ai);render();toast(fix?`도감을 ${ro(String(sp.name))} 고쳤어요 · ${m.length}번째 만남`:`이미 도감에 있어요 · ${m.length}번째 만남`);return}
+ const it=makeItem('species',{label:String(sp.name||'생물').slice(0,40),species:{group:sp.group||'',name:sp.name||'',sci:sp.sci||'',confidence:sp.confidence,others:Array.isArray(sp.others)?sp.others.slice(0,3):[],info:sp.info||''}},c.thumb,c.file||c.thumb);
+ c.spSaved=true;c.spId=it.id;c.spMeet=1;if(cur===c)suggest(c.ai);render();toast(fix?`도감을 ${ro(String(sp.name))} 고쳤어요`:'도감에 저장했어요');
+}
+/* 이미 저장한 뒤 다시 판단이 바뀌면, 앞서 넣은 것을 거두고 새 이름으로 다시 넣어요 */
+function spUnsave(c){const it=S.items.find(i=>i.id===c.spId);if(it){if(c.spMeet>1){const m=meets(it);m.pop();it.data.meets=m;persist(it)}else removeItem(it)}c.spSaved=false;c.spId=null;c.spMeet=0}
 function dexFind(sp){const k=spKey(sp),c=sciKey(sp);if(!k&&!c)return null;return S.items.find(i=>i.cat==='species'&&i.status==='active'&&((k&&spKey(i.data)===k)||(c&&sciKey(i.data)===c)))||null}
 const meets=i=>Array.isArray(i.data.meets)&&i.data.meets.length?i.data.meets:[{t:i.created,loc:i.loc||null}];
 const lastMeet=i=>{const m=meets(i);return +m[m.length-1].t||i.created};
@@ -719,8 +730,7 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-say')){say(cur.sayText);return}
  if(b.hasAttribute('data-tr')){doTranslate();return}
  if(b.hasAttribute('data-qai')){aiFlow();return}
- if(b.hasAttribute('data-spsave')){const sp=cur.ai&&cur.ai.species;if(!sp||cur.spSaved)return;
-  const ex=dexFind(sp);if(ex){const g=cur.here||(CFG().autoLoc?cleanLoc(cur.gps):null);const m=meets(ex).slice(-49);m.push(g?{t:now(),loc:g}:{t:now()});ex.data.meets=m;persist(ex);cur.spSaved=true;cur.spMeet=m.length;suggest(cur.ai);render();toast(`이미 도감에 있어요 · ${m.length}번째 만남`);return}makeItem('species',{label:String(sp.name||'생물').slice(0,40),species:{group:sp.group||'',name:sp.name||'',sci:sp.sci||'',confidence:sp.confidence,others:Array.isArray(sp.others)?sp.others.slice(0,3):[],info:sp.info||''}},cur.thumb,cur.file||cur.thumb);cur.spSaved=true;cur.spMeet=1;suggest(cur.ai);render();toast('도감에 저장했어요');return}
+ if(b.hasAttribute('data-spsave')){spSave(cur);return}
  if(b.hasAttribute('data-spask')){const sp=cur.ai&&cur.ai.species||{};cur.hist=[];ask((sp.name||'이 생물')+'에 대해 자세히 알려줘. 특징, 키우는 법이나 보는 시기, 비슷한 종과 구별법');return}
  if(b.hasAttribute('data-place')){newPlace(cur.thumb,cur.file||cur.thumb,placeFrom(cur.ai,cur.gps||cur.here));return}
  if(b.hasAttribute('data-man')){const pr=cur.ai&&cur.ai.product||{};cur.manualName=[pr.name,pr.model].filter(Boolean).join(' ');cur.hist=[];ask('사용설명서 요약');return}
@@ -740,7 +750,7 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-other')){showPicker();return}
  if(b.hasAttribute('data-back')){suggest(cur.ai);return}
  if(b.hasAttribute('data-temp')){cur.ai={category:'temp',label:(cur.ai&&cur.ai.label)||'임시 사진',temp:{days:CFG().tempDays}};accept('temp');return}
- if(b.dataset.pick){const k=b.dataset.pick;const o=cur.orig;const v=k==='temp'?{category:'temp',label:(o&&o.label)||'임시 사진',temp:{days:CFG().tempDays}}:cur.demo?demoData(k):(o&&o.category===k?o:Object.assign(blankData(k),o&&o.label?{label:o.label}:{}));cur.ai=v;suggest(v);return}
+ if(b.dataset.pick){const k=b.dataset.pick;const o=cur.orig;const v=k==='temp'?{category:'temp',label:(o&&o.label)||'임시 사진',temp:{days:CFG().tempDays}}:cur.demo&&DEMO[k]?demoData(k):(o&&o.category===k?o:Object.assign(blankData(k),o&&o.label?{label:o.label}:{}));cur.ai=v;suggest(v);return}
  if(b.hasAttribute('data-dupskip')){resetVF();toast('가계부에 두 번 들어가지 않게 건너뛰었어요');return}
  if(b.hasAttribute('data-dupok')){cur.dupOk=true;accept('receipt');return}
  if(b.hasAttribute('data-yes')&&cur.ai&&cur.ai.category==='receipt'&&!cur.dupOk){const d=rcptDup(cur.ai.receipt);if(d){dupSheet(d);return}}
@@ -769,7 +779,7 @@ $('#sheet').addEventListener('change',async e=>{
  let b2;try{b2=await shrink(f,1024)}catch(x){toast('이 사진 형식은 열 수 없어요');return}
  me.more=(me.more||[]).concat(b2).slice(-2);me.spBusy=true;suggest(me.ai);
  try{const r=await callAI(SPPROMPT(me.ai.species),null,{json:true,images:[me.blob,...me.more]});if(cur!==me)return;
-  const sp=r&&(r.species||r);if(sp&&sp.name){const before=(me.ai.species||{}).name;me.ai.species={group:sp.group||'',name:String(sp.name),sci:sp.sci||'',confidence:+sp.confidence||0,others:Array.isArray(sp.others)?sp.others.slice(0,2):[],info:sp.info||''};me.spSaved=false;toast(before&&before!==sp.name?`다시 보니 ${sp.name} 같아요`:`${sp.name}${(+sp.confidence||0)>=.5?' 맞는 것 같아요':' 일 수도 있어요'}`)}
+  const sp=r&&(r.species||r);if(sp&&sp.name){const before=(me.ai.species||{}).name;const was=me.spSaved,changed=spKey(me.ai.species)!==spKey(sp);me.ai.species={group:sp.group||'',name:String(sp.name),sci:sp.sci||'',confidence:+sp.confidence||0,others:Array.isArray(sp.others)?sp.others.slice(0,2):[],info:sp.info||''};if(was&&changed){spUnsave(me);spSave(me,true)}else if(was){const it=S.items.find(i=>i.id===me.spId);if(it&&me.spMeet===1){Object.assign(it.data,{sci:me.ai.species.sci||it.data.sci,confidence:me.ai.species.confidence,info:me.ai.species.info||it.data.info});persist(it);render()}toast(sp.name+' 맞는 것 같아요')}else toast(before&&before!==sp.name?`다시 보니 ${sp.name} 같아요`:`${sp.name}${(+sp.confidence||0)>=.5?' 맞는 것 같아요':' 일 수도 있어요'}`)}
   else toast('다시 봐도 잘 모르겠어요')}
  catch(x){if(cur===me)toast('AI가 읽지 못했어요')}
  finally{me.spBusy=false;if(cur===me)suggest(me.ai)}
@@ -1188,13 +1198,14 @@ async function batch(files){
 /* ---------- 수명 규칙 (실제 날짜) ---------- */
 const warned=new Set();
 function tick(){
- const t=now();let moved=0;const mv=[];
+ const t=now();let moved=0;const mv=[],cw=[];
  for(const it of [...S.items]){
   if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){if(KEEP_DATA.includes(it.cat)){it.photoOff=t;it.expires=null;it.rule=offRule(it)}else{it.status='trash';it.trashed=t}persist(it);moved++;mv.push(it)}
   else if(it.photoOff&&!it.photoGone&&it.photoOff+30*DAY<=t){it.photoGone=true;delImg(it.id);persist(it)}
   else if(it.status==='trash'&&it.trashed+30*DAY<=t)removeItem(it);
-  else if(it.status==='active'&&it.cat==='coupon'&&it.data.expires&&it.expires-t<=DAY&&it.expires>t&&!warned.has(it.id)){warned.add(it.id);toast(`${it.label}: 유효기간이 내일까지예요`)}
+  else if(it.status==='active'&&it.cat==='coupon'&&it.data.expires&&it.expires-t<=2*DAY&&it.expires>t&&it.warned!==ymd(t)&&!warned.has(it.id)){warned.add(it.id);it.warned=ymd(t);persist(it);cw.push(`${it.label} ${it.data.expires===ymd(t)?'오늘':'내일'}까지`)}
  }
+ if(cw.length&&!moved)toast(`쿠폰 유효기간: ${cw.slice(0,2).join(', ')}${cw.length>2?` 외 ${cw.length-2}개`:''}`);
  if(moved)toast(`목적이 끝난 사진 ${moved}장을 정리했어요`,()=>{const n=now();for(const it of mv){if(it.photoOff&&!it.photoGone&&it.status==='active'){delete it.photoOff;applyRule(it);it.expires=n+DAY;persist(it);continue}if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
  return moved;
 }
@@ -1287,7 +1298,7 @@ const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const cho=t=>Array.from(t,c=>{const n=c.charCodeAt(0)-44032;return n>=0&&n<11172?CHO[Math.floor(n/588)]:/\s/.test(c)?'':c}).join('');
 function panel(){
  const I=S.items;
- if(Q){const q=Q.toLowerCase().trim(),ch=/^[ㄱ-ㅎ\s]+$/.test(q);const l=I.filter(i=>{const t=(i.label+' '+CAT[i.cat].name+' '+JSON.stringify(i.data||{})).toLowerCase();return t.includes(q)||(ch&&cho(t).includes(q.replace(/\s+/g,'')))});return `<div class="total"><span>"${esc(Q)}" 검색 결과</span><b class="num">${l.length}건</b></div>`+list(l,'찾는 기록이 없어요')}
+ if(Q){const q=Q.toLowerCase().trim(),ch=/^[ㄱ-ㅎ\s]+$/.test(q);const l=I.filter(i=>{const t=(i.label+' '+CAT[i.cat].name+' '+sText(i.data)).toLowerCase();return t.includes(q)||(ch&&cho(t).includes(q.replace(/\s+/g,'')))});return `<div class="total"><span>"${esc(Q)}" 검색 결과</span><b class="num">${l.length}건</b></div>`+list(l,'찾는 기록이 없어요')}
  if(tab==='temp'){const l=I.filter(i=>act(i)&&i.expires).sort((a,b)=>(a.pinned-b.pinned)||(a.expires-b.expires));const soon=l.filter(i=>!i.pinned&&i.expires-now()<=DAY);
   return (soon.length?`<div class="total"><span>내일까지 정리될 사진 <b class="num">${soon.length}장</b></span><button type="button" data-extall>모두 하루 더</button></div>`:'')+list(l,'임시 촬영으로 찍은 사진과 주차·영수증·명함·쿠폰 사진이 남은 기간과 함께 여기에 모여요')}
  if(tab==='diet'){const l=I.filter(i=>i.cat==='food'&&act(i));return dietSum(l)+list(l,'음식을 찍으면 칼로리와 영양소가 기록돼요')}
