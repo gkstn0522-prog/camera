@@ -1347,11 +1347,12 @@ function fieldsHTML(cat,d){
   return `<div class="fld"><label for="f_${k}">${l}</label><input id="f_${k}" data-f="${k}" data-t="${t}" type="${t}" ${t==='number'?'inputmode="numeric" min="0"':''} value="${esc(v)}"></div>`;
  }).join('');
 }
+let editOld=null;
 function openEdit(it,title){
- editing=it;
+ editing=it;editOld={cat:it.cat,exp:it.expires,rule:it.rule};
  openModal(`<h3>${esc(title||'내용 수정')}</h3>
- <div class="fld"><label for="f_label">이름</label><input id="f_label" type="text" maxlength="40" value="${esc(it.label)}"></div>
- <div class="fld"><label for="f_cat">종류</label><select id="f_cat">${Object.keys(CAT).map(k=>`<option value="${k}" ${k===it.cat?'selected':''}>${CAT[k].name}</option>`).join('')}</select></div>
+ <div class="fld"${it._new?' hidden':''}><label for="f_label">제목</label><input id="f_label" type="text" maxlength="40" value="${esc(it.label)}"></div>
+ <div class="fld"${it._new?' hidden':''}><label for="f_cat">종류</label><select id="f_cat">${Object.keys(CAT).map(k=>`<option value="${k}" ${k===it.cat?'selected':''}>${CAT[k].name}</option>`).join('')}</select></div>
  <div id="f_fields">${fieldsHTML(it.cat,it.data||{})}</div>
  <div class="btns"><button type="button" data-close>취소</button><button type="button" class="p" data-save>저장</button></div>`);
 }
@@ -1370,10 +1371,15 @@ $('#modal').onclick=e=>{
  const it=editing,cat=$('#f_cat').value,d=cat===it.cat?Object.assign({},it.data):{};
  for(const el of document.querySelectorAll('#f_fields [data-f]')){const v=el.value.trim();d[el.dataset.f]=el.dataset.t==='items'?v.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s,]*([\d,]+)\s*원?$/);return m&&m[1]?{name:m[1].trim(),price:+m[2].replace(/,/g,'')}:{name:x,price:0}}):el.dataset.t==='number'?(v===''?null:Math.max(0,Math.round(+v||0))):(v||null)}
  it.label=$('#f_label').value.trim()||CAT[cat].name;it.cat=cat;it.data=d;
- if(cat==='place'&&d.name&&(it.label==='저장한 장소'||it.label===CAT.place.name))it.label=String(d.name).slice(0,40);
- const wasNew=!!it._new;delete it._new;if(it._file){putImg(it.id,it._file);delete it._file}
+ if(cat==='place'&&d.name&&(it._new||it.label==='저장한 장소'||it.label===CAT.place.name))it.label=String(d.name).slice(0,40);
+ const wasNew=!!it._new;delete it._new;if(it._file)putImg(it.id,it._file);delete it._file;
  if(cat==='receipt'&&!d.date)d.date=ymd(it.created);
- applyRule(it);persist(it);closeModal();toast(wasNew?'내 장소에 저장했어요':'고쳤어요');tick();render();
+ const {cat:oldCat,exp:oldExp,rule:oldRule}=editOld||{};
+ applyRule(it);
+ /* 날짜가 기한을 정하는 종류(일정·쿠폰·임시)가 아니면, 고치기만 했을 때 '하루 더'·사진 정리 상태를 그대로 둬요 */
+ if(!wasNew&&oldCat===cat&&!['event','coupon','temp'].includes(cat)){it.expires=oldExp;it.rule=oldRule}
+ if(it.photoOff&&oldCat===cat){it.expires=null;it.rule=offRule(it)}else if(oldCat!==cat)delete it.photoOff;
+ persist(it);closeModal();toast(wasNew?'내 장소에 저장했어요':'고쳤어요');tick();render();
  if(wasNew&&cur&&cur.ai&&$('#sheet [data-place]')){cur.placeSaved=true;suggest(cur.ai)}
 };
 
