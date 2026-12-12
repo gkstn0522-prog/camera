@@ -377,8 +377,9 @@ function cloudSet(it){
 }
 function cloudDel(id){if(!col)return;deleting.add(id);chain[id]=(chain[id]||Promise.resolve()).then(()=>col.doc(id).delete()).catch(()=>{}).then(()=>deleting.delete(id))}
 let cfgT=null;function saveCfg(){saveLocal();clearTimeout(cfgT);cfgT=setTimeout(()=>{if(!col){cfgT=null;return}chain.cfg=(chain.cfg||Promise.resolve()).then(()=>col.doc('cfg').set(Object.assign({_cfg:true},JSON.parse(JSON.stringify(CFG()))))).catch(()=>{}).then(()=>{cfgT=null})},800)}
-function persist(it){if(!S.items.includes(it))S.items.unshift(it);saveLocal();cloudSet(it)}
-function removeItem(it){S.items=S.items.filter(i=>i!==it);saveLocal();delImg(it.id);delImg(it.id+'_o');delImg(it.id+'_t');THUMB_OK.delete(it.id);THUMB_PEND.delete(it.id);cloudDel(it.id)}
+/* 계정 동기화로 목록이 새 객체로 바뀌어도, 같은 id면 한 칸만 남게 바꿔 끼워요 */
+function persist(it){const k=S.items.findIndex(i=>i.id===it.id);if(k<0)S.items.unshift(it);else if(S.items[k]!==it)S.items[k]=it;saveLocal();cloudSet(it)}
+function removeItem(it){S.items=S.items.filter(i=>i!==it&&i.id!==it.id);saveLocal();delImg(it.id);delImg(it.id+'_o');delImg(it.id+'_t');THUMB_OK.delete(it.id);THUMB_PEND.delete(it.id);cloudDel(it.id)}
 (async()=>{
  try{
   if(!window.claude||!claude.use)throw 0;
@@ -444,7 +445,23 @@ const NOTE_CATS=['document','translate','ask'];
 /* 모르는 종류의 기록(예전 버전·다른 기기)이 있어도 화면 전체가 멈추지 않게 일반 사진으로 보여줘요 */
 function okLoc(g){return g&&typeof g==='object'&&Number.isFinite(+g.lat)&&Number.isFinite(+g.lng)&&Math.abs(g.lat)<=90&&Math.abs(g.lng)<=180&&!(+g.lat===0&&+g.lng===0)}
 function cleanLoc(g){return okLoc(g)?{lat:Math.round(+g.lat*1e5)/1e5,lng:Math.round(+g.lng*1e5)/1e5}:null}
-function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i&&(!i.data||typeof i.data!=='object'))i.data={};if(i&&'loc' in i){const g=cleanLoc(i.loc);if(g)i.loc=g;else delete i.loc}return i}
+/* AI·계정·백업에서 온 값의 모양을 맞춰서, 이상한 값 하나로 화면 전체가 멈추지 않게 해요 */
+const toNum=v=>{if(v==null)return null;if(typeof v==='number')return Number.isFinite(v)?v:null;const t=String(v).replace(/[^\d.-]/g,'');if(!t)return null;const n=+t;return Number.isFinite(n)?n:null};
+const toDay=v=>{if(v==null||v==='')return null;const w=parseWhen(v);return w?w.y+'-'+pad(w.mo)+'-'+pad(w.d):null};
+const toStr=v=>v==null?null:typeof v==='string'?v:typeof v==='object'?null:String(v);
+function normData(k,d){
+ if(!d||typeof d!=='object'||Array.isArray(d))d={};
+ const arr=a=>(Array.isArray(a)?a:[]).filter(x=>x&&typeof x==='object');
+ if(k==='receipt'){d.items=arr(d.items).map(x=>({name:String(x.name??''),price:toNum(x.price)||0}));d.total=toNum(d.total);if(d.date!=null)d.date=toDay(d.date);for(const f of ['store','category','memo'])if(f in d)d[f]=toStr(d[f])}
+ if(k==='food'){d.items=arr(d.items).map(x=>({name:String(x.name??''),kcal:toNum(x.kcal)}));for(const f of ['kcal','carb','protein','fat'])if(f in d)d[f]=toNum(d[f])}
+ if(k==='coupon'){if(d.expires!=null)d.expires=toDay(d.expires);for(const f of ['title','code'])if(f in d)d[f]=toStr(d[f])}
+ if(k==='event')for(const f of ['title','start','end','location','memo'])if(f in d)d[f]=toStr(d[f]);
+ if(k==='species'&&'others' in d)d.others=(Array.isArray(d.others)?d.others:[]).filter(x=>typeof x==='string');
+ for(const f of ['name','company','phone','email','spot','text','memo','label'])if(f in d&&d[f]!=null&&typeof d[f]!=='string')d[f]=toStr(d[f]);
+ return d;
+}
+function normAI(v){if(!v||typeof v!=='object')return {};for(const k of Object.keys(CAT))if(v[k]&&typeof v[k]==='object')v[k]=normData(k,v[k]);if(v.label!=null)v.label=String(v.label);return v}
+function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i){i.data=normData(i.cat,i.data);if(!Number.isFinite(+i.created)||!i.created)i.created=Date.now();else i.created=+i.created;if(i.status!=='active'&&i.status!=='trash')i.status='active';if(i.status==='trash'&&!Number.isFinite(+i.trashed))i.trashed=Date.now();if(typeof i.label!=='string')i.label=String(i.label??CAT[i.cat].name);if(typeof i.thumb!=='string')i.thumb=''}if(i&&'loc' in i){const g=cleanLoc(i.loc);if(g)i.loc=g;else delete i.loc}return i}
 /* 찍는 순간 현재 위치 (설정에서 켰을 때만) */
 function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
  try{navigator.geolocation.getCurrentPosition(p=>r(p.coords.accuracy>2000?null:cleanLoc({lat:p.coords.latitude,lng:p.coords.longitude})),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:120000})}catch(e){r(null)}})}
@@ -621,7 +638,7 @@ async function aiFlow(){
  if(!ai){showPicker();return}
  $('#vf').classList.add('busy');sheet('<div class="what">분석 중…</div><div class="ask">무엇을 찍었는지 보고 있어요</div><div class="row"><button type="button" data-cancel>취소</button></div>');
  const mine=cur;
- try{const v=await runAI(cur.blob);if(cur!==mine)return;if(v&&v.category==='coupon'&&cur.bar){v.coupon=Object.assign({},v.coupon);if(!v.coupon.code)v.coupon.code=cur.bar}cur.ai=v;suggest(v)}
+ try{const v=normAI(await runAI(cur.blob));if(cur!==mine)return;if(v&&v.category==='coupon'&&cur.bar){v.coupon=Object.assign({},v.coupon);if(!v.coupon.code)v.coupon.code=cur.bar}cur.ai=v;suggest(v)}
  catch(e){
   if(cur!==mine)return;
   if(e&&e.code==='not_granted'){ai=null;$('#aiState').textContent='AI 사용이 허용되지 않았어요 · 종류를 직접 골라요'}
@@ -722,13 +739,13 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-yes')){const it=accept(cur.ai.category);if(b.hasAttribute('data-dl'))saveToPhone(it);if(it.cat==='event'){if(dl&&parseWhen(it.data.start))evIcs(it);else if(!parseWhen(it.data.start))toast('날짜를 못 읽었어요. 수정에서 날짜를 넣어주세요')}}
 };
 function makeItem(k,v,thumb,file){
- const it={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),cat:k,thumb,label:String(v.label||CAT[k].name).slice(0,40),data:Object.assign({},v[k]||{}),created:now(),status:'active',pinned:false,expires:null,rule:''};
+ const it={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),cat:k,thumb,label:String(v.label||CAT[k].name).slice(0,40),data:normData(k,Object.assign({},v[k]||{})),created:now(),status:'active',pinned:false,expires:null,rule:''};
  if(k==='receipt'&&!it.data.date)it.data.date=ymd(it.created);
  if(k==='coupon'&&!it.data.code&&cur&&cur.bar)it.data.code=cur.bar;
  if(v.place&&v.place.name&&PLACE_FROM.includes(k))it.data._place=v.place;
  const c=cur&&file&&cur.file===file?cur:null;
  if(c&&c.gps&&CFG().autoLoc)it.loc=cleanLoc(c.gps)||undefined;
- if(c&&c.locP&&!it.loc)c.locP.then(g=>{if(g&&!it.loc&&S.items.includes(it)){it.loc=g;persist(it);if(!$('#sheet').classList.contains('on'))render()}});
+ if(c&&c.locP&&!it.loc)c.locP.then(g=>{const live=S.items.find(i=>i.id===it.id);if(g&&live&&!live.loc){live.loc=g;persist(live);if(!$('#sheet').classList.contains('on'))render()}});
  if(!it.loc)delete it.loc;
  applyRule(it);persist(it);if(file)putImg(it.id,file);return it;
 }
@@ -1145,7 +1162,7 @@ async function batch(files){
   try{
    p.src=URL.createObjectURL(f);p.hidden=false;
    const thumb=await shrink(f,200,true,.7),blob=await shrink(f,1024);
-   const v=await runAI(blob);const k=CAT[v.category]?v.category:'memory';
+   const v=normAI(await runAI(blob));const k=CAT[v.category]?v.category:'memory';
    if(k==='memory'||(v.confidence??1)<0.5){res.memory++;continue}
    if(k==='receipt'&&rcptDup(v.receipt)){res.dup=(res.dup||0)+1;continue}
    res.saved.push(makeItem(k,v,thumb,f));
@@ -1349,7 +1366,7 @@ function fieldsHTML(cat,d){
 }
 let editOld=null;
 function openEdit(it,title){
- editing=it;editOld={cat:it.cat,exp:it.expires,rule:it.rule};
+ editing=it;editOld={cat:it.cat,exp:it.expires,rule:it.rule,data:JSON.parse(JSON.stringify(it.data||{}))};
  openModal(`<h3>${esc(title||'내용 수정')}</h3>
  <div class="fld"${it._new?' hidden':''}><label for="f_label">제목</label><input id="f_label" type="text" maxlength="40" value="${esc(it.label)}"></div>
  <div class="fld"${it._new?' hidden':''}><label for="f_cat">종류</label><select id="f_cat">${Object.keys(CAT).map(k=>`<option value="${k}" ${k===it.cat?'selected':''}>${CAT[k].name}</option>`).join('')}</select></div>
@@ -1374,10 +1391,11 @@ $('#modal').onclick=e=>{
  if(cat==='place'&&d.name&&(it._new||it.label==='저장한 장소'||it.label===CAT.place.name))it.label=String(d.name).slice(0,40);
  const wasNew=!!it._new;delete it._new;if(it._file)putImg(it.id,it._file);delete it._file;
  if(cat==='receipt'&&!d.date)d.date=ymd(it.created);
- const {cat:oldCat,exp:oldExp,rule:oldRule}=editOld||{};
+ const {cat:oldCat,exp:oldExp,rule:oldRule,data:oldD={}}=editOld||{};
  applyRule(it);
  /* 날짜가 기한을 정하는 종류(일정·쿠폰·임시)가 아니면, 고치기만 했을 때 '하루 더'·사진 정리 상태를 그대로 둬요 */
- if(!wasNew&&oldCat===cat&&!['event','coupon','temp'].includes(cat)){it.expires=oldExp;it.rule=oldRule}
+ const sameDate=cat==='coupon'?d.expires==oldD.expires:cat==='event'?(d.start==oldD.start&&d.end==oldD.end):cat!=='temp';
+ if(!wasNew&&oldCat===cat&&sameDate){it.expires=oldExp;it.rule=oldRule}
  if(it.photoOff&&oldCat===cat){it.expires=null;it.rule=offRule(it)}else if(oldCat!==cat)delete it.photoOff;
  persist(it);closeModal();toast(wasNew?'내 장소에 저장했어요':'고쳤어요');tick();render();
  if(wasNew&&cur&&cur.ai&&$('#sheet [data-place]')){cur.placeSaved=true;suggest(cur.ai)}
