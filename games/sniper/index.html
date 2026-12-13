@@ -8,6 +8,7 @@
 <link rel="icon" href="../../icon-192.png">
 <style>
 :root{--acc:#ff5b3a;--ink:#17181c;--mute:#686a72;--line:#e4e2dd;--card:#f6f5f2;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#14161c}
 body{font:16px/1.55 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;color:#f3f1ec;-webkit-user-select:none;user-select:none}
@@ -22,10 +23,17 @@ h1{font-size:30px;margin:0;line-height:1.2}
 .grow{flex:1}
 .card{background:#1d1f25;border:1px solid #2c2f36;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .card b{font-size:15px}
+.card[hidden]{display:none}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .seg button{min-height:64px;flex-direction:column;gap:0;font-size:15px}
 .seg button span{font-weight:400;font-size:12px;color:#b9bac0}
 .seg button.on{background:#3a2420;border-color:var(--acc)}
+.seg3{grid-template-columns:1fr 1fr 1fr}
+.seg3 button{padding:0 4px;font-size:14px;white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{min-height:38px;border-radius:99px;font-size:14px;padding:0 14px}
+.chips button.on{background:var(--acc);border-color:var(--acc)}
+.chips button:disabled small{font-weight:400;margin-left:4px}
 .tog{display:flex;justify-content:space-between;align-items:center;font-size:15px}
 .tog input{width:22px;height:22px;accent-color:var(--acc)}
 .warn{background:#3a2a1c;border-color:#7a4f22}
@@ -67,6 +75,25 @@ h1{font-size:30px;margin:0;line-height:1.2}
     <button onclick="location.href='../../gaze/index.html'">보정하러 가기</button>
   </div>
 
+  <div class="card" id="profCard" hidden>
+    <b>👤 누가 하나요?</b>
+    <div class="chips" id="profChips"></div>
+    <div class="note">새 사람은 '너 어디 보냐?' 메뉴에서 ＋ 새 사람으로 보정해요.</div>
+  </div>
+  <div class="card warn" id="inApp" hidden>
+    <b>앱 안 브라우저예요</b>
+    <div class="note">카카오톡·인스타 같은 앱 안에서 열면 카메라가 자주 꺼져요. 크롬으로 열어 주세요.</div>
+    <button id="btnChrome">크롬으로 열기</button>
+  </div>
+
+  <div class="card">
+    <b>난이도</b>
+    <div class="seg seg3" id="diffSeg">
+      <button data-v="easy">🙂 쉬움<span>느긋하게</span></button>
+      <button data-v="normal">😐 보통<span>적당히</span></button>
+      <button data-v="hard">😈 어려움<span>진짜 전장</span></button>
+    </div>
+  </div>
   <div class="card">
     <b>발사 방법</b>
     <div class="seg" id="fireSeg">
@@ -115,7 +142,7 @@ h1{font-size:30px;margin:0;line-height:1.2}
 </section>
 
 <script type="module">
-import {loadModel, predict, OneEuro, startGaze} from '../core.js';
+import {loadModel, predict, OneEuro, startGaze, profiles, useProfile, IN_APP, chromeUrl} from '../core.js';
 
 const $ = s => document.querySelector(s);
 const DEMO = new URLSearchParams(location.search).has('demo');
@@ -126,21 +153,42 @@ const pick = a => a[Math.floor(Math.random()*a.length)];
 const fmt = ms => (ms/1000).toFixed(1);
 
 /* ---------- 설정 ---------- */
-const CFG = Object.assign({fire:'hold', assist:true, sound:true}, JSON.parse(localStorage.getItem('sniperCfg')||'{}'));
+const CFG = Object.assign({fire:'hold', assist:true, sound:true, diff:'easy'}, JSON.parse(localStorage.getItem('sniperCfg')||'{}'));
+/* 난이도: 적이 조준하는 시간, 동시에 나오는 수, 맞는 범위 */
+const DIFF={
+  easy:  {name:'쉬움',   aim:1.7, max:2, n:-1, gap:1.5, hit:1.35},
+  normal:{name:'보통',   aim:1.3, max:2, n:0,  gap:1.2, hit:1.15},
+  hard:  {name:'어려움', aim:1.0, max:3, n:0,  gap:1.0, hit:1.0},
+};
+const D=()=>DIFF[CFG.diff]||DIFF.easy;
+const zN=z=>Math.max(3, z.n+D().n);
+const bestKey=()=>'frontBest_'+(CFG.diff||'easy');
+if (localStorage.getItem('frontBest') && !localStorage.getItem('frontBest_hard')) localStorage.setItem('frontBest_hard', localStorage.getItem('frontBest'));
+
 function saveCfg(){ localStorage.setItem('sniperCfg', JSON.stringify(CFG)) }
 function paintCfg(){
   document.querySelectorAll('#fireSeg button').forEach(b => b.classList.toggle('on', b.dataset.v===CFG.fire));
+  document.querySelectorAll('#diffSeg button').forEach(b => b.classList.toggle('on', b.dataset.v===CFG.diff));
   $('#optAssist').checked = CFG.assist; $('#optSound').checked = CFG.sound;
 }
 $('#fireSeg').onclick = e => { const b=e.target.closest('button'); if (b){ CFG.fire=b.dataset.v; saveCfg(); paintCfg() } };
+$('#diffSeg').onclick = e => { const b=e.target.closest('button'); if (b){ CFG.diff=b.dataset.v; saveCfg(); paintCfg(); paintBest() } };
 $('#optAssist').onchange = e => { CFG.assist=e.target.checked; saveCfg() };
 $('#optSound').onchange = e => { CFG.sound=e.target.checked; saveCfg() };
 paintCfg();
-function paintBest(){ const b=+localStorage.getItem('frontBest')||0; $('#bestLine').textContent = b ? `🏆 최고 기록: ${fmt(b)}초에 전 구역 돌파` : '' }
+function paintBest(){ const b=+localStorage.getItem(bestKey())||0; $('#bestLine').textContent = b ? `🏆 최고 기록(${D().name}): ${fmt(b)}초에 전 구역 돌파` : '' }
 paintBest();
 
 let model = DEMO ? {demo:true} : loadModel();
-if (!model){ $('#needCal').hidden=false; $('#btnGo').disabled=true }
+function paintModel(){
+  $('#needCal').hidden=!!model; $('#btnGo').disabled=!model;
+  const P=profiles();
+  $('#profCard').hidden = DEMO || P.list.length<2;
+  $('#profChips').innerHTML=P.list.map(p=>`<button data-id="${p.id}" class="${p.id===P.active&&model?'on':''}" ${p.has?'':'disabled'}>${p.name.replace(/[<>&"]/g,'')}${p.has?'':'<small>보정 필요</small>'}</button>`).join('');
+}
+$('#profChips').onclick=e=>{ const b=e.target.closest('button'); if (b && useProfile(b.dataset.id)){ model=loadModel(); paintModel(); fx.reset(); fy.reset() } };
+paintModel();
+if (IN_APP){ $('#inApp').hidden=false; const u=chromeUrl(); if (u) $('#btnChrome').onclick=()=>location.href=u; else $('#btnChrome').hidden=true }
 if (DEMO) $('#state').textContent='데모 모드: 손가락/마우스로 조준, 화면을 탭하면 발사해요.';
 
 /* ---------- 시선 → 조준점, 눈 감기 → 발사 ---------- */
@@ -171,8 +219,8 @@ function aimAt(t){ for (let i=hist.length-1;i>=0;i--) if (hist[i][0]<=t) return 
 let camOn=false;
 async function ensureCam(){
   if (camOn || DEMO) return true;
-  try{ await startGaze(onFrame); camOn=true; return true }
-  catch(e){ $('#state').textContent='카메라를 켤 수 없어요. 권한을 확인해 주세요.'; return false }
+  try{ await startGaze(onFrame, (t)=>{ const h=$('#hint'); h.textContent=t; h.style.opacity=1; clearTimeout(ensureCam.t); ensureCam.t=setTimeout(()=>h.style.opacity=0,2500) }); camOn=true; return true }
+  catch(e){ $('#state').textContent=e.message||'카메라를 켤 수 없어요. 새로고침해 보세요.'; return false }
 }
 if (DEMO){
   const mv=e=>{ aim=[e.clientX,e.clientY] };
@@ -328,14 +376,14 @@ addEventListener('resize', layout); layout();
 function enterZone(i){
   G.zi=i; const z=ZONES[i];
   bgCanvas=drawBg(z); G.covers=makeCovers(z); G.enemies=[]; G.killed=0; G.spawned=0; G.spawnWait=700; G.zoneStart=G.time;
-  banner(`구역 ${i+1}. ${z.name}`, `적 ${z.n}명`);
+  banner(`구역 ${i+1}. ${z.name}`, `적 ${zN(z)}명`);
   hud();
 }
 function banner(t, sub){ const b=$('#banner'); b.innerHTML=t+(sub?`<small>${sub}</small>`:''); b.style.opacity=1; clearTimeout(banner.t); banner.t=setTimeout(()=>b.style.opacity=0,1600) }
 function hud(){
   $('#hHp').textContent='❤️'.repeat(Math.max(0,G.hp))+'🖤'.repeat(Math.max(0,5-G.hp));
   $('#hZone').textContent=`${G.zi+1}/${ZONES.length}`;
-  $('#hLeft').textContent=Math.max(0,ZONES[G.zi].n-G.killed);
+  $('#hLeft').textContent=Math.max(0,zN(ZONES[G.zi])-G.killed);
   $('#hTime').textContent=fmt(G.time);
 }
 
@@ -344,7 +392,7 @@ function spawnEnemy(){
   const busy=new Set(G.enemies.map(e=>e.cover));
   const free=G.covers.filter(c=>!busy.has(c)); if (!free.length) return;
   const k=G.zi/(ZONES.length-1);
-  G.enemies.push({cover:pick(free), dx:rand(-.22,.22), state:'peek', t:0, rise:0, aimMs:z.aim*rand(.9,1.15), shotsLeft:1, id:Math.random()});
+  G.enemies.push({cover:pick(free), dx:rand(-.22,.22), state:'peek', t:0, rise:0, aimMs:z.aim*D().aim*rand(.9,1.15), shotsLeft:1, id:Math.random()});
   G.spawned++;
 }
 function update(dt){
@@ -353,9 +401,9 @@ function update(dt){
   G.time+=dt;
   const z=ZONES[G.zi];
   const active=G.enemies.filter(e=>e.state!=='down').length;
-  const remaining=z.n-G.killed;
+  const remaining=zN(z)-G.killed;
   G.spawnWait-=dt;
-  if (G.spawnWait<=0 && active<Math.min(z.max,remaining)){ spawnEnemy(); G.spawnWait=rand(500,1100) }
+  if (G.spawnWait<=0 && active<Math.min(z.max,D().max,remaining)){ spawnEnemy(); G.spawnWait=rand(500,1100)*D().gap }
   for (const e of G.enemies){
     e.t+=dt;
     if (e.state==='peek'){ e.rise=Math.min(1,e.t/250); if (e.t>=250){ e.state='aim'; e.t=0; e.upAt=G.time } }
@@ -365,7 +413,7 @@ function update(dt){
     else if (e.state==='down'){ if (e.t>800) e.gone=true }
   }
   G.enemies=G.enemies.filter(e=>!e.gone);
-  if (G.killed>=z.n && !G.enemies.length) zoneClear();
+  if (G.killed>=zN(z) && !G.enemies.length) zoneClear();
   hud();
 }
 function enemyShoots(){
@@ -380,7 +428,7 @@ function zoneClear(){
   banner('구역 돌파! ❤️+1','앞으로 나아가요…');
   G.transFrom=bgCanvas; G.trans=1300;
   enterZone(G.zi+1);
-  banner(`구역 ${G.zi+1}. ${ZONES[G.zi].name}`, `적 ${ZONES[G.zi].n}명 · ❤️+1`);
+  banner(`구역 ${G.zi+1}. ${ZONES[G.zi].name}`, `적 ${zN(ZONES[G.zi])}명 · ❤️+1`);
 }
 
 function fire(pt){
@@ -393,7 +441,7 @@ function fire(pt){
   G.shake=Math.max(G.shake,6);
   let best=null, bd=1e9;
   for (const e of G.enemies){ if (e.state==='down'||e.rise<.4) continue;
-    const g=enemyGeo(e), cy=g.top+g.eh*.3, r=g.eh*(CFG.assist?.6:.32), d=Math.hypot(pt[0]-g.cx, (pt[1]-cy)*.8);
+    const g=enemyGeo(e), cy=g.top+g.eh*.3, r=(CFG.assist?Math.max(g.eh*.7, Math.min(W,H)*.12):g.eh*.4)*D().hit, d=Math.hypot(pt[0]-g.cx, (pt[1]-cy)*.8);
     if (d<r && d<bd){ bd=d; best=e } }
   if (!best){ G.holes.push({x:pt[0],y:pt[1],t:now}); popup(pt,'빗나감','#ddd'); return }
   best.state='down'; best.t=0; G.killed++; G.hits++;
@@ -468,10 +516,10 @@ async function start(){
 }
 function end(win){
   G.on=false; G.trans=0;
-  const best=+localStorage.getItem('frontBest')||0;
+  const best=+localStorage.getItem(bestKey())||0;
   const isNew = win && (!best || G.time<best);
-  if (isNew) localStorage.setItem('frontBest', Math.round(G.time));
-  $('#oTitle').textContent = win ? '🎖️ 작전 성공! 전 구역 돌파' : `💀 작전 실패 — 구역 ${G.zi+1}. ${ZONES[G.zi].name}에서 쓰러졌어요`;
+  if (isNew) localStorage.setItem(bestKey(), Math.round(G.time));
+  $('#oTitle').textContent = win ? `🎖️ 작전 성공! 전 구역 돌파 (${D().name})` : `💀 작전 실패 — 구역 ${G.zi+1}. ${ZONES[G.zi].name}에서 쓰러졌어요`;
   $('#oScore').textContent = win ? fmt(G.time)+'초' : `${G.zi}/${ZONES.length} 구역`;
   $('#oKill').textContent=G.hits; $('#oDmg').textContent=G.dmg;
   $('#oAcc').textContent=(G.shots?Math.round(G.hits/G.shots*100):0)+'%';

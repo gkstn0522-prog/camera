@@ -104,7 +104,19 @@ class GazeModel(
 }
 
 /** 시선 점 흔들림 줄이기 (웹 버전과 같은 One Euro 필터) */
-class OneEuro(private val minCut: Double = 0.9, private val beta: Double = 0.004, private val dCut: Double = 1.0) {
+/* 최근 0.2초 값의 가운데값: 한두 프레임 튀는 값을 걸러요 */
+class MedianWin(private val ms: Long = 200) {
+    private val buf = ArrayDeque<Pair<Long, Double>>()
+    fun f(v: Double, now: Long): Double {
+        buf.addLast(now to v)
+        while (buf.size > 1 && buf.first().first < now - ms) buf.removeFirst()
+        val s = buf.map { it.second }.sorted()
+        return s[s.size / 2]
+    }
+    fun reset() = buf.clear()
+}
+
+class OneEuro(private val minCut: Double = 0.6, private val beta: Double = 0.006, private val dCut: Double = 1.0) {
     private var x: Double? = null
     private var dx = 0.0
     private var t = 0L

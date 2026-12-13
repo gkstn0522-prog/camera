@@ -63,6 +63,8 @@ class GazeService : LifecycleService() {
     private var lastT = 0L
     private val fx = OneEuro()
     private val fy = OneEuro()
+    private val mx = MedianWin()
+    private val my = MedianWin()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -217,7 +219,7 @@ class GazeService : LifecycleService() {
             }
             removeHeat()
             pts.clear(); total = 0f; lost = 0f; lastT = 0L; lostMs = 0f; distEma = null; warnOn = false; yawEma = null; yawWarn = false
-            fx.reset(); fy.reset()
+            fx.reset(); fy.reset(); mx.reset(); my.reset()
             recording = true
             engine?.start()
         } else {
@@ -252,8 +254,8 @@ class GazeService : LifecycleService() {
         }
         val p = m.predict(f.v)
         val w = dv.width.toDouble(); val h = dv.height.toDouble()
-        val x = fx.f((p[0] * w).coerceIn(0.0, w), now).toFloat()
-        val y = fy.f((p[1] * h).coerceIn(0.0, h), now).toFloat()
+        val x = fx.f(mx.f((p[0] * w).coerceIn(0.0, w), now), now).toFloat()
+        val y = fy.f(my.f((p[1] * h).coerceIn(0.0, h), now), now).toFloat()
         pts.add(floatArrayOf(x, y, dt))
         if (showDot) dv.setGaze(floatArrayOf(x, y)) else dv.setGaze(null)
     }
