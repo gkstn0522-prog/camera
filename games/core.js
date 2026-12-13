@@ -1,9 +1,31 @@
 // 게임들이 같이 쓰는 시선 엔진.
 // '너 어디 보냐?'(../gaze/)에서 한 보정을 그대로 불러와서 씁니다. 계산은 gaze/index.html과 같아요.
 import {FaceLandmarker, FilesetResolver} from '../gaze/lib/vision_bundle.mjs';
+import {Cam, IN_APP, chromeUrl} from '../gaze/cam.js';
+export {IN_APP, chromeUrl};
 
 export const NATIVE = !!window.GazeNative; // 안드로이드 앱 안에서 열렸는지
 const MODEL_KEY = 'gazeModel_' + (NATIVE ? 'app' : 'web');
+
+/* 사람별 보정(프리셋): gaze/index.html에서 만든 목록을 같이 써요 */
+const PROF_KEY = 'gazeProfiles_' + (NATIVE ? 'app' : 'web');
+export function profiles(){
+  try{
+    const P = JSON.parse(localStorage.getItem(PROF_KEY) || 'null');
+    if (P && Array.isArray(P.list)) return {active:P.active, list:P.list.map(p => ({id:p.id, name:p.name, has:!!(p.model && p.model.mu)}))};
+  }catch(e){}
+  return {active:null, list:[]};
+}
+export function useProfile(id){
+  try{
+    const P = JSON.parse(localStorage.getItem(PROF_KEY) || 'null');
+    const p = P?.list?.find(x => x.id === id); if (!p || !p.model) return false;
+    P.active = id; localStorage.setItem(PROF_KEY, JSON.stringify(P));
+    localStorage.setItem(MODEL_KEY, JSON.stringify(p.model));
+    if (NATIVE) try{ GazeNative.saveModel(JSON.stringify(p.model)) }catch(e){}
+    return true;
+  }catch(e){ return false }
+}
 
 export function loadModel(){
   try{
@@ -86,7 +108,7 @@ function extract(r){
  * 카메라를 켜고, 프레임마다 onFrame({face, v, bl, br, blink}, now)를 불러요.
  * 브라우저에서는 MediaPipe, 안드로이드 앱에서는 앱이 보내주는 값을 써요.
  */
-export async function startGaze(onFrame){
+export async function startGaze(onFrame, onStatus = () => {}){
   if (NATIVE){
     window.__gazeFrame = f => onFrame(f, performance.now());
     window.__gazeCamError = msg => alert(msg || '카메라를 켤 수 없어요.');
@@ -100,12 +122,13 @@ export async function startGaze(onFrame){
   let lm;
   try{ lm = await FaceLandmarker.createFromOptions(files, opts('GPU')) }
   catch(e){ lm = await FaceLandmarker.createFromOptions(files, opts('CPU')) }
-  const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
-  video.srcObject = stream; await video.play().catch(()=>{});
+  // 다른 앱·탭에 갔다 오면 카메라가 멈춰요: Cam이 알아서 다시 켜요
+  const cam = new Cam(video, {onStatus});
+  await cam.start();
   let last = 0, errs = 0;
   (function loop(){
     requestAnimationFrame(loop);
-    if (video.readyState < 2 || !video.videoWidth) return;
+    if (!cam.ok) return;
     const now = performance.now();
     if (now - last < 30) return;
     last = now;

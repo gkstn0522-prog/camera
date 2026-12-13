@@ -14,6 +14,7 @@
 <style>
 :root{--acc:#ff5b3a;--ink:#17181c;--mute:#686a72;--line:#e4e2dd;--card:#f6f5f2;--bg:#fff;--ok:#1f8a70;--warn:#b4560f;
 --st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+[hidden]{display:none!important}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{font:16px/1.55 "Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;background:var(--bg);color:var(--ink);-webkit-user-select:none;user-select:none}
@@ -35,6 +36,18 @@ h2{font-size:22px;line-height:1.3;margin:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* 카메라 영상: 평소엔 숨기고 준비 화면에서만 보여줘요 */
+.errcard{background:#fff4e5;border:1px solid #f3c27a;border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;font-size:14px;color:#5a3d12}
+.errcard[hidden]{display:none}
+.errcard button{min-height:40px}
+.prof{display:flex;flex-direction:column;gap:6px}
+.prof .chips{display:flex;flex-wrap:wrap;gap:6px}
+.prof .chips button{min-height:38px;padding:0 12px;border-radius:99px;font-size:14px;font-weight:700}
+.prof .chips button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.prof .chips button small{font-weight:400;opacity:.8;margin-left:4px}
+#profDlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:22px;z-index:50}
+#profDlg.on{display:flex}
+#profDlg .box{background:#fff;border-radius:20px;padding:18px;width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px}
+#profDlg input{font:inherit;font-size:17px;padding:10px 12px;border-radius:12px;border:1px solid var(--line)}
 #video{position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;transform:scaleX(-1)}
 #video.preview{left:50%;top:calc(var(--st) + 120px);width:200px;height:200px;margin-left:-100px;opacity:1;border-radius:50%;object-fit:cover;border:4px solid var(--line);z-index:5;transition:border-color .2s}
 #video.preview.good{border-color:var(--ok)}
@@ -156,6 +169,12 @@ label.choice{justify-content:flex-start}
 <div id="gdot"></div>
 <div id="distPill"></div>
 <div id="toast" role="status"></div>
+<div id="profDlg"><div class="box">
+  <b id="pdTitle">새 사람 추가</b>
+  <input id="pdName" maxlength="10" placeholder="이름 (예: 엄마, 친구)">
+  <p class="note" id="pdNote" style="margin:0"></p>
+  <div class="row"><button id="pdDel">삭제</button><button id="pdCancel">취소</button><button class="pri" id="pdOk">확인</button></div>
+</div></div>
 
 <!-- 1. 시작 -->
 <section class="screen on" id="intro"><div class="pad">
@@ -168,6 +187,8 @@ label.choice{justify-content:flex-start}
     <li>재미용이라 정확도는 "화면의 대략 어느 쪽" 정도예요.</li>
   </ul>
   <div class="grow"></div>
+  <div class="errcard" id="inApp" hidden><b>앱 안 브라우저예요</b><span>카카오톡·인스타 같은 앱 안에서 열면 카메라가 자주 꺼져요. 크롬으로 열어 주세요.</span><button id="btnChrome">크롬으로 열기</button></div>
+  <div class="errcard" id="camErr" hidden><b>카메라 문제</b><span id="camErrMsg"></span><button onclick="location.reload()">새로고침</button></div>
   <p class="note" id="loadState">시선 인식 엔진을 불러오는 중…</p>
   <button class="pri" id="btnStart" disabled>카메라 켜기</button>
 </div></section>
@@ -184,7 +205,7 @@ label.choice{justify-content:flex-start}
     <li>보정이 끝나면 폰과 얼굴 위치를 되도록 그대로 두세요.</li>
   </ul>
   <div class="grow"></div>
-  <button class="pri" id="btnCalib" disabled>보정 시작 (약 30초)</button>
+  <button class="pri" id="btnCalib" disabled>보정 시작 (약 45초)</button>
 </div></section>
 
 <!-- 3. 보정 -->
@@ -211,6 +232,7 @@ label.choice{justify-content:flex-start}
 
 <!-- 5. 메뉴 -->
 <section class="screen" id="menu"><div class="pad">
+  <div class="prof"><b>👤 누가 보나요? <span class="note" style="font-weight:400">사람마다 보정이 따로 저장돼요</span></b><div class="chips" id="profChips"></div></div>
   <h2>무엇을 볼까요?</h2>
   <p class="lead">평소처럼 보면 돼요. 다 봤으면 아래 <b>끝내기</b>를 누르세요.</p>
   <div class="col">
@@ -220,7 +242,7 @@ label.choice{justify-content:flex-start}
     <button class="choice" id="pickSniper" onclick="location.href='../games/sniper/index.html'"><span class="ic">🔫</span><div><b>눈빛 저격수 (게임)</b><span>눈으로 조준하고 눈을 감아서 쏴요. 지금 보정을 그대로 써요.</span></div></button>
     <button class="choice" id="pickApps"><span class="ic">📱</span><div><b>다른 앱에서 기록 (ON/OFF)</b><span id="appsSub">떠 있는 버튼으로 켜고 끄면, 그동안 본 곳을 다른 앱 위에 히트맵으로 보여줘요.</span></div></button>
   </div>
-  <label class="toggle">보는 동안 내 시선 점 보이기 <input type="checkbox" id="optDot"></label>
+  <label class="toggle">보는 동안 내 시선 점 보이기 <input type="checkbox" id="optDot" checked></label>
   <div class="dotset">
     <div class="top"><b>시선 점 모양</b><div class="pv"><i id="dotPv"></i></div></div>
     <div class="sw" id="dotSw"></div>
@@ -268,6 +290,7 @@ label.choice{justify-content:flex-start}
 
 <script type="module">
 import {FaceLandmarker, FilesetResolver} from './lib/vision_bundle.mjs';
+import {Cam, IN_APP, chromeUrl} from './cam.js';
 
 const $ = s => document.querySelector(s);
 const DEMO = new URLSearchParams(location.search).has('demo');
@@ -308,18 +331,15 @@ loadEngine();
 // 앱(APK)에서는 카메라·인식을 안드로이드가 하고, 결과만 여기로 보내줘요
 window.__gazeFrame = f => { frames++; onFrame(f, performance.now()) };
 window.__gazeCamError = msg => toast(msg||'카메라를 켤 수 없어요.');
+// 브라우저: 다른 앱·탭에 갔다 오거나 화면이 꺼지면 카메라가 멈춰요. cam.js가 돌아오면 다시 켜요.
+const cam = new Cam(video, {onStatus:(t,k)=>{ toast(t); if (k==='err') camErr(t) }});
+function camErr(t){ const e=$('#camErr'); e.hidden=false; $('#camErrMsg').textContent=t }
 async function startCam(){
   if (NATIVE){ GazeNative.startCamera(); stream=true; video.style.display='none'; return true }
-  if (!navigator.mediaDevices?.getUserMedia){ toast('이 브라우저에서는 카메라를 쓸 수 없어요.'); return false }
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
-    video.srcObject = stream; await video.play().catch(()=>{});
-    return true;
-  }catch(e){
-    toast('카메라 권한이 필요해요. 브라우저 설정에서 카메라를 허용해 주세요.');
-    return false;
-  }
+  try{ await cam.start(); stream=true; $('#camErr').hidden=true; return true }
+  catch(e){ toast(e.message); camErr(e.message); return false }
 }
+if (IN_APP && !NATIVE){ $('#inApp').hidden=false; const u=chromeUrl(); if (u) $('#btnChrome').onclick=()=>location.href=u; else $('#btnChrome').hidden=true }
 
 /* ---------- 얼굴에서 특징 뽑기 ---------- */
 function extract(r){
@@ -394,7 +414,7 @@ function fit(raw0){
   const kept=raw.filter((s,i)=>errs[i]<=Math.max(2.5*med,0.03));
   if (kept.length>raw.length*0.6){ raw=kept; m=fitCore(raw) }
   // 보정 점마다 남은 오차를 기억했다가 근처에서 덜어내요
-  m.corr=[...new Set(raw.map(s=>s.pt))].map(pt=>{
+  m.corr=[...new Set(raw.map(s=>s.pt))].filter(pt=>pt<50||pt>=100).map(pt=>{
     const ss=raw.filter(s=>s.pt===pt); let px=0,py=0,tx=0,ty=0;
     for (const s of ss){ const p=rawPred(m,s.v); px+=p[0]/ss.length; py+=p[1]/ss.length; tx+=s.x/ss.length; ty+=s.y/ss.length }
     return [px,py,tx-px,ty-py];
@@ -414,9 +434,9 @@ function fitCore(raw){
     let err=0, n=0;
     for (const p of pts){
       const tr=S.filter(s=>s.pt!==p), te=S.filter(s=>s.pt===p); if (!te.length||tr.length<20) continue;
-      const w=fitRidge(tr,lam); let px=0,py=0;
-      for (const s of te){ px+=dot(w.wx,s.z)/te.length; py+=dot(w.wy,s.z)/te.length }
-      err+=Math.hypot((px-te[0].x)*ar, py-te[0].y); n++;
+      const w=fitRidge(tr,lam); let px=0,py=0,tx=0,ty=0;
+      for (const s of te){ px+=dot(w.wx,s.z)/te.length; py+=dot(w.wy,s.z)/te.length; tx+=s.x/te.length; ty+=s.y/te.length }
+      err+=Math.hypot((px-tx)*ar, py-ty); n++;
     }
     err/=Math.max(n,1);
     if (!best||err<best.err) best={lam,err};
@@ -435,18 +455,82 @@ function predict(v){
 }
 // 보정 결과를 폰에 저장해서 다음에 열어도 다시 안 해도 되게 해요 (브라우저용·앱용 따로)
 const MODEL_KEY='gazeModel_'+(NATIVE?'app':'web');
+/* 사람별 보정(프리셋): 여러 사람의 보정을 따로 저장하고 골라 써요.
+   고른 사람의 보정은 MODEL_KEY에도 복사해 둬서 게임들도 그대로 써요. */
+const PROF_KEY='gazeProfiles_'+(NATIVE?'app':'web');
+function loadProfs(){
+  let P=null; try{ P=JSON.parse(localStorage.getItem(PROF_KEY)||'null') }catch(e){}
+  if (!P||!Array.isArray(P.list)||!P.list.length){
+    let m=null; try{ m=JSON.parse(localStorage.getItem(MODEL_KEY)||'null') }catch(e){}
+    P={active:'p1', list:[{id:'p1', name:'나', model:m&&m.mu?m:null}]};
+  }
+  if (!P.list.find(p=>p.id===P.active)) P.active=P.list[0].id;
+  return P;
+}
+let PROF=loadProfs();
+function saveProfs(){ try{ localStorage.setItem(PROF_KEY, JSON.stringify(PROF)) }catch(e){} }
+saveProfs();
+const activeProf=()=>PROF.list.find(p=>p.id===PROF.active);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function loadSavedModel(){
   try{
-    const m=JSON.parse(localStorage.getItem(MODEL_KEY)||'null');
+    const m=activeProf()?.model;
     if (!m||!m.mu||!m.wx) return null;
     if ((m.w>m.h)!==(W()>H())) return null; // 화면 방향이 다르면 못 써요
     return m;
   }catch(e){ return null }
 }
 function saveNative(){
-  if (model && !model.demo) try{ localStorage.setItem(MODEL_KEY, JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,yaw0:model.yaw0??null,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
-  if (NATIVE && model && !model.demo) try{ GazeNative.saveModel(JSON.stringify({mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,yaw0:model.yaw0??null,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:W(),h:H()})) }catch(e){}
+  if (!model || model.demo) return;
+  const o={mu:model.mu,sd:model.sd,wx:model.wx,wy:model.wy,quad:!!model.quad,v2:!!model.v2,d0:model.d0||0,yaw0:model.yaw0??null,corr:model.corr||[],bias:model.bias||[0,0],err:model.err,w:calibSize?.[0]||W(),h:calibSize?.[1]||H()};
+  const js=JSON.stringify(o);
+  try{ localStorage.setItem(MODEL_KEY, js) }catch(e){}
+  const p=activeProf(); if (p){ p.model=o; saveProfs(); renderProfs() }
+  if (NATIVE) try{ GazeNative.saveModel(js) }catch(e){}
 }
+function renderProfs(){
+  const box=$('#profChips'); if (!box) return;
+  box.innerHTML=PROF.list.map(p=>`<button data-id="${p.id}" class="${p.id===PROF.active?'on':''}">${esc(p.name)}${p.model?'':'<small>보정 필요</small>'}</button>`).join('')
+    +(PROF.list.length<6?'<button data-id="+">＋ 새 사람</button>':'')+'<button data-id="edit" aria-label="이름 바꾸기·삭제">✏️</button>';
+}
+function switchProf(id){
+  if (DEMO){ toast('데모 모드에서는 보정이 필요 없어요.'); return }
+  PROF.active=id; saveProfs();
+  const p=activeProf(), m=loadSavedModel();
+  if (m){ model=m; calibSize=[m.w,m.h]; fx.reset(); fy.reset(); saveNative(); renderProfs(); toast(`👤 ${p.name} 보정으로 바꿨어요`) }
+  else { model=null; try{ localStorage.removeItem(MODEL_KEY) }catch(e){} renderProfs(); toast(`👤 ${p.name}: 처음이라 보정부터 할게요`); show('setup'); watchSetup() }
+}
+let pdMode='new';
+function openProfDlg(kind){
+  pdMode=kind; const p=activeProf();
+  $('#pdTitle').textContent = kind==='new' ? '새 사람 추가' : '이름 바꾸기 · 삭제';
+  $('#pdName').value = kind==='new' ? '' : p.name;
+  $('#pdOk').textContent = kind==='new' ? '추가하고 보정하기' : '저장';
+  $('#pdDel').hidden = kind==='new' || PROF.list.length<2;
+  $('#pdNote').textContent = kind==='new' ? '다른 사람이 쓸 때 추가하세요. 위에서 이름을 누르면 언제든 바꿀 수 있어요.' : `지금 고른 사람: ${p.name}`;
+  $('#profDlg').classList.add('on'); setTimeout(()=>$('#pdName').focus(),50);
+}
+$('#profChips')?.addEventListener('click', e=>{
+  const b=e.target.closest('button'); if (!b) return; const id=b.dataset.id;
+  if (id==='+') return openProfDlg('new');
+  if (id==='edit') return openProfDlg('edit');
+  if (id!==PROF.active || !activeProf().model) switchProf(id);
+});
+$('#pdCancel').onclick=()=>$('#profDlg').classList.remove('on');
+$('#pdOk').onclick=()=>{
+  const name=$('#pdName').value.trim();
+  $('#profDlg').classList.remove('on');
+  if (pdMode==='new'){
+    const id='p'+Date.now().toString(36);
+    PROF.list.push({id, name:name||`사람 ${PROF.list.length+1}`, model:null}); saveProfs(); switchProf(id);
+  } else { if (name){ activeProf().name=name; saveProfs(); renderProfs() } }
+};
+$('#pdDel').onclick=()=>{
+  const p=activeProf(); if (PROF.list.length<2) return;
+  PROF.list=PROF.list.filter(x=>x!==p); $('#profDlg').classList.remove('on');
+  toast(`${p.name} 보정을 지웠어요`);
+  PROF.active=(PROF.list.find(x=>x.model)||PROF.list[0]).id; switchProf(PROF.active);
+};
 
 /* ---------- 흔들림 줄이기 (One Euro 필터) ---------- */
 class OneEuro{
@@ -461,14 +545,18 @@ class OneEuro{
   }
   reset(){this.x=null;this.dx=0}
 }
-const fx=new OneEuro(), fy=new OneEuro();
+const fx=new OneEuro(0.6,0.006), fy=new OneEuro(0.6,0.006);
+// 최근 0.2초 예측의 가운데값: 한두 프레임 튀는 값을 걸러요
+const med={buf:[], f(x,y,t){ this.buf.push([t,x,y]); while(this.buf.length>1&&this.buf[0][0]<t-200) this.buf.shift();
+  const m=i=>{const a=this.buf.map(b=>b[i]).sort((p,q)=>p-q);return a[a.length>>1]}; return [m(1),m(2)] }, reset(){this.buf=[]}};
+const _fxr=fx.reset.bind(fx); fx.reset=()=>{_fxr(); med.reset()};
 let gaze=null, lastFrameT=0;
 
 /* ---------- 프레임 루프 ---------- */
 let lastT=0, switching=false;
 function loop(){
   requestAnimationFrame(loop);
-  if (DEMO || !lm || switching || !stream || video.readyState<2 || !video.videoWidth) return;
+  if (DEMO || !lm || switching || !stream || !cam.ok) return;
   const now=performance.now();
   if (now-lastT<30) return; // 초당 약 30번
   lastT=now;
@@ -501,14 +589,15 @@ function onFrame(f, now){
   }
   if (mode==='calib'){
     if (zeroBuf && f.face && f.blink<0.45 && model) zeroBuf.push(predict(f.v));
-    if (collectPt && f.face && f.blink<0.45) samples.push({v:f.v,yaw:f.yaw||0,x:collectPt.x,y:collectPt.y,pt:collectPt.pt});
+    const cp=collectPt||pursuitPos;
+    if (cp && f.face && f.blink<0.45) samples.push({v:f.v,yaw:f.yaw||0,x:cp.x,y:cp.y,pt:cp.pt});
     return;
   }
   const dt=Math.min(now-(lastFrameT||now),120); lastFrameT=now;
   if (f.face && model && !model.demo) showPose(model.d0?faceDist(f.v)-model.d0:null, model.yaw0!=null&&f.yaw!=null?f.yaw-model.yaw0:null);
   if (!f.face || f.blink>0.5 || !model){ tick(null,dt); return }
   const [nx,ny]=predict(f.v);
-  const x=Math.max(0,Math.min(W(),nx*W())), y=Math.max(0,Math.min(H(),ny*H()));
+  const [x,y]=med.f(Math.max(0,Math.min(W(),nx*W())), Math.max(0,Math.min(H(),ny*H())), now);
   gaze=[fx.f(x,now), fy.f(y,now)];
   tick(gaze,dt);
 }
@@ -563,6 +652,8 @@ $('#dotSw').onclick=e=>{const c=e.target.dataset?.c; if(c){DOT.color=c;applyDot(
 $('#dotSize').oninput=e=>{DOT.size=+e.target.value;applyDot()};
 $('#dotAlpha').oninput=e=>{DOT.alpha=+e.target.value;applyDot()};
 applyDot();
+$('#optDot').checked = localStorage.getItem('gazeShowDot')!=='0';
+$('#optDot').onchange=e=>localStorage.setItem('gazeShowDot', e.target.checked?'1':'0');
 function tick(g,dt){
   const showDot = g && (mode==='check' || mode==='game' || (mode==='view' && rec.on && $('#optDot').checked));
   gdot.style.display = showDot ? 'block' : 'none';
@@ -583,7 +674,7 @@ $('#btnStart').onclick = async () => {
   const saved=loadSavedModel();
   if (saved){
     model=saved; calibSize=[saved.w,saved.h]; fx.reset(); fy.reset(); saveNative();
-    show('menu'); toast('저장된 보정을 불러왔어요. 점이 어긋나면 🎯 영점 맞추기를 눌러 주세요.');
+    show('menu'); toast(`👤 ${activeProf().name} 보정을 불러왔어요. 다른 사람이면 위에서 이름을 골라 주세요.`);
   } else { show('setup'); watchSetup() }
 };
 
@@ -622,7 +713,8 @@ const HINT_MAIN='빨간 점을 눈으로만 따라가 주세요.<br>점이 작�
 async function calibrate(){
   samples=[]; model=null;
   if (!await runPoints(PTS,0,HINT_MAIN)) return;
-  const per=new Set(samples.map(s=>s.pt)).size;
+  if (!await runPursuit()) return;
+  const per=new Set(samples.filter(s=>s.pt<50).map(s=>s.pt)).size;
   if (samples.length<100 || per<13){ toast('얼굴이 잘 안 보였어요. 다시 해 볼게요.'); show('setup'); return }
   finishCalib();
 }
@@ -633,6 +725,30 @@ async function calibrateMore(){
   if (!await runPoints(PTS9,base,'이번엔 폰을 <b>10cm쯤 더 멀리</b>(또는 더 가까이) 두고<br>점을 따라가 주세요.')) return;
   if (samples.length-before<40){ toast('얼굴이 잘 안 보였어요. 다시 해 주세요.'); show('check'); return }
   finishCalib(); toast('다른 거리도 배웠어요 👍');
+}
+/* 움직이는 점을 따라가며 보정점 사이사이를 채워요 (약 11초) */
+const PURSUIT_MS=11000, LAG=80;
+let pursuitPos=null;
+async function runPursuit(){
+  const d=$('#dot'), hint=$('#calHint');
+  const path=t=>{ const a=t/PURSUIT_MS*Math.PI*2; return [.5+.4*Math.sin(a*1.5), .5-.4*Math.cos(a)] };
+  d.classList.remove('collect'); d.style.transition='left .5s, top .5s';
+  const p0=path(0); d.style.left=p0[0]*W()+'px'; d.style.top=p0[1]*H()+'px';
+  hint.innerHTML='마지막이에요! 이번엔 <b>움직이는 점</b>을<br>눈으로 천천히 따라가 주세요.'; hint.style.display='';
+  await sleep(1800); hint.style.display='none'; d.style.transition='none';
+  const t0=performance.now(), hist=[];
+  await new Promise(res=>{ (function step(){
+    if (mode!=='calib'){ pursuitPos=null; res(); return }
+    const t=performance.now()-t0; if (t>=PURSUIT_MS){ pursuitPos=null; res(); return }
+    const p=path(t); d.style.left=p[0]*W()+'px'; d.style.top=p[1]*H()+'px';
+    hist.push([performance.now(),p]); while(hist.length>2&&hist[1][0]<performance.now()-LAG) hist.shift();
+    // 눈이 점을 따라잡는 처음 1초는 빼요. 카메라 지연만큼 조금 전 위치를 정답으로 써요
+    pursuitPos = t>1000 ? {x:hist[0][1][0], y:hist[0][1][1], pt:50+Math.floor(t/PURSUIT_MS*16)} : null;
+    $('#calProg').style.width=(t/PURSUIT_MS*100)+'%';
+    requestAnimationFrame(step);
+  })() });
+  $('#calProg').style.width='0'; d.style.transition='';
+  return mode==='calib';
 }
 function finishCalib(){
   model=fit(samples); calibSize=[W(),H()];
@@ -907,6 +1023,7 @@ $('#pickApps').onclick=()=>{
 if (!NATIVE) $('#appsSub').textContent='안드로이드 앱(APK) 전용 기능이에요.';
 
 if (DEMO){ $('#btnStart').disabled=false }
+renderProfs();
 </script>
 </body>
 </html>
