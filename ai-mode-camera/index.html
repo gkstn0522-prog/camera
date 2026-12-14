@@ -63,6 +63,24 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .bar{display:flex;align-items:center;justify-content:space-between;padding:16px 8px 4px}
 .shutter{width:76px;height:76px;border-radius:50%;border:4px solid #f3f1ec;background:var(--acc);display:grid;place-items:center;cursor:pointer;box-shadow:inset 0 0 0 4px var(--vf)}
 .shutter,.side{position:relative;overflow:hidden}
+.cam1{position:fixed;inset:0;z-index:12;background:#000;color:#f3f1ec;display:flex;flex-direction:column;overscroll-behavior:contain}
+.cam1[hidden]{display:none}
+.cam1 video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam1 .c1top{position:relative;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 8px;background:linear-gradient(#000a,#0000)}
+.cam1 .c1top button{background:#0008;color:#f3f1ec;border:1px solid #fff3;border-radius:999px;min-height:40px;padding:0 14px;font-size:14px}
+.cam1 .c1modes{display:flex;gap:6px;margin-left:auto}
+.cam1 .c1modes button{min-height:36px;padding:0 12px;font-size:13px}
+.cam1 .c1modes button[aria-pressed=true]{background:#f3f1ec;color:#111;border-color:#f3f1ec}
+.cam1 .c1mid{position:relative;flex:1;display:grid;place-items:center;text-align:center;padding:20px}
+.cam1 .c1mid p{margin:0;font-size:20px;line-height:1.5;font-weight:600}
+.cam1 .c1mid small{display:block;margin-top:10px;font-size:13px;color:#b9bac0;font-weight:400}
+.cam1.live .c1mid{visibility:hidden}
+.cam1 small[hidden]{display:none}
+.cam1 .c1bar{position:relative;display:flex;align-items:center;justify-content:space-between;padding:16px 20px calc(22px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000c)}
+.cam1 .side{background:#0008;border-color:#fff4;color:#f3f1ec;min-width:76px;justify-content:center}
+.cam1 .shutter{width:82px;height:82px;box-shadow:inset 0 0 0 4px #000}
+.cam1 .flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+.cam1 .flash.on{opacity:.8;transition:none}
 .shutter input,.side input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:0;margin:0;padding:0}
 .side{position:relative;font-size:13px;color:#c9cad0;background:none;border:1px solid #33363d;border-radius:12px;min-height:44px;padding:0 12px;display:inline-flex;align-items:center;cursor:pointer}
 .ai-state{font-size:12px;color:#9ea0a7;text-align:center;padding:6px 8px 2px}
@@ -122,7 +140,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .empty{padding:28px 16px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:14px;font-size:15px}
 .total{display:flex;justify-content:space-between;align-items:baseline;padding:4px 2px 10px;font-size:14px;color:var(--mute)}
 .total b{font-size:24px;color:var(--ink)}
-.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(92vw,480px);opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+.toast{z-index:30!important;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;max-width:min(92vw,480px);opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1}
 .tdays{display:block;font-size:11px;opacity:.7;line-height:1.2;margin-top:1px}
 .meta .loc{color:inherit;text-decoration:underline;text-underline-offset:2px}
@@ -272,6 +290,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
     <div class="r" id="stUse" style="color:var(--mute);font-size:14px"></div>
     <label class="r"><input type="checkbox" id="useGps"> 사진 속 위치 정보(GPS)로 장소 찾기</label>
     <label class="r"><input type="checkbox" id="autoLoc"> 찍을 때 지금 위치도 함께 저장 <small style="color:var(--mute)">(앱 안 셔터·임시 촬영만)</small></label>
+    <label class="r"><input type="checkbox" id="camFirst"> 열 때 카메라 화면부터 보여주기</label>
     <label class="r" id="arRow" hidden><input type="checkbox" id="autoRead"> 물어보기 답변을 자동으로 읽어주기</label>
     <div class="r"><button type="button" id="bkOut">기록 백업 받기</button><label class="btn" id="bkInL">백업에서 복원<input type="file" accept="application/json,.json" id="bkIn" hidden></label><span>기록과 미리보기 사진이 담겨요. 원본 사진은 '폰에 저장'으로 따로 받아 주세요.</span></div>
     <label class="r"><input type="checkbox" id="demoOn"> 시연 모드 (예시 사진 · 시계 앞당기기)</label>
@@ -287,6 +306,17 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 <p class="foot">칼로리는 사진으로 본 추정치라 오차가 있어요. AI가 읽은 내용은 '수정'으로 고칠 수 있어요. 사진은 AI 분석을 위해 전송돼요. 기록과 작은 미리보기는 Claude 계정에, 원본 사진은 찍은 기기에만 저장돼요. 설정에서 백업을 받아 두면 기기를 바꿔도 기록을 옮길 수 있어요.</p>
 <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="사진 크게 보기"><button type="button" class="x" id="vClose">닫기</button><img id="vImg" alt="크게 본 사진"><div class="bcode" id="vCode" hidden></div><div class="vbar"><button type="button" id="vAsk" hidden>물어보기</button><button type="button" id="vSave" hidden>폰에 저장</button></div></div>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="box" id="mbox"></div></div>
+<div class="cam1" id="cam1" role="dialog" aria-modal="true" aria-label="카메라" hidden>
+  <video id="c1v" playsinline muted autoplay hidden></video>
+  <div class="c1top"><button type="button" id="c1back">← 정리함</button><div class="c1modes" id="c1modes" role="group" aria-label="촬영 모드"></div></div>
+  <div class="c1mid"><div><p>찍기만 하면<br>AI가 알아서 정리해요</p><small>주차 위치 · 영수증 · 명함 · 메모</small><small id="c1pv" hidden>사진은 AI 분석을 위해 Claude로 전송돼요</small></div></div>
+  <div class="c1bar">
+    <label class="side">앨범<input type="file" accept="image/*" multiple id="c1pick"></label>
+    <label class="shutter" aria-label="사진 찍기"><input type="file" accept="image/*" capture="environment" id="c1file"></label>
+    <label class="side">임시<input type="file" accept="image/*" capture="environment" id="c1temp"></label>
+  </div>
+  <div class="flash" id="c1flash"></div>
+</div>
 <nav class="nav" aria-label="화면 이동"><button type="button" id="navCam" aria-current="true">카메라</button><button type="button" id="navOrg">정리함</button></nav>
 <div class="toast" id="toast" role="status"></div>
 
@@ -798,7 +828,7 @@ $('#sheet').onkeydown=e=>{if(e.key==='Enter'&&e.target.id==='qin'&&!e.isComposin
 /* ---------- 모드 ---------- */
 const MODES=[['ai','AI 모드'],['translate','번역'],['ask','물어보기']];
 const HINT={ai:'주차 위치 · 영수증 · 메모<br><b>찍기만 하면</b> 알아서 정리해요',translate:'',ask:''};
-function drawModes(){$('#modes').innerHTML=MODES.map(([k,n])=>`<button type="button" data-mode="${k}" aria-pressed="${k===mode}">${n}</button>`).join('');$('.mode').textContent=MODES.find(m=>m[0]===mode)[1];$('#hint').innerHTML=HINT[mode];tShow()}
+function drawModes(){$('#modes').innerHTML=MODES.map(([k,n])=>`<button type="button" data-mode="${k}" aria-pressed="${k===mode}">${n}</button>`).join('');$('.mode').textContent=MODES.find(m=>m[0]===mode)[1];$('#hint').innerHTML=HINT[mode];tShow();$('#c1modes').innerHTML=MODES.map(([k,n])=>`<button type="button" data-c1mode="${k}" aria-pressed="${k===mode}">${n}</button>`).join('')}
 $('#modes').onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;mode=b.dataset.mode;resetVF();drawModes()};
 function busySheet(w,a){$('#vf').classList.add('busy');sheet(`<div class="what">${w}</div><div class="ask">${a}</div><div class="row"><button type="button" data-cancel>취소</button></div>`)}
 function aiFail(e,retry){
@@ -1761,7 +1791,46 @@ $('#reset').onclick=e=>{
  for(const it of [...S.items])removeItem(it);armed=false;e.target.textContent='기록 전부 지우기';tab='temp';render();toast('기록을 모두 지웠어요');
 };
 
+/* ---------- 카메라 먼저: 열면 카메라 화면, 뒤로가기는 지금 화면으로 ---------- */
+let c1Stream=null,c1Pushed=false;
+const c1Open=()=>!$('#cam1').hidden;
+async function c1Live(){
+ if(c1Stream||!c1Open()||document.hidden)return;
+ try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;const pol=document.permissionsPolicy||document.featurePolicy;if(pol&&pol.allowsFeature&&!pol.allowsFeature('camera'))return;
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
+  if(!c1Open()||document.hidden){st.getTracks().forEach(t=>t.stop());return}
+  c1Stream=st;const v=$('#c1v');v.srcObject=st;v.hidden=false;await v.play().catch(()=>{});$('#cam1').classList.add('live');
+ }catch(e){c1Stop()}
+}
+function c1Stop(){if(c1Stream){c1Stream.getTracks().forEach(t=>t.stop());c1Stream=null}const v=$('#c1v');v.srcObject=null;v.hidden=true;$('#cam1').classList.remove('live')}
+function openCam1(){
+ if(c1Open())return;$('#cam1').hidden=false;$('#c1pv').hidden=!!CFG().privacyOK;drawModes();
+ try{history.pushState({cam1:1},'');c1Pushed=true}catch(e){c1Pushed=false}
+ c1Live();
+}
+function closeCam1(fromPop){
+ if(!c1Open())return;c1Stop();$('#cam1').hidden=true;
+ if(!fromPop&&c1Pushed){c1Pushed=false;try{history.back()}catch(e){}}else c1Pushed=false;
+}
+addEventListener('popstate',()=>{if(c1Open())closeCam1(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)c1Stop();else if(c1Open())c1Live()});
+$('#c1back').onclick=()=>{closeCam1();go(false)};
+$('#c1modes').onclick=e=>{const b=e.target.closest('[data-c1mode]');if(!b)return;mode=b.dataset.c1mode;resetVF();drawModes()};
+async function c1Grab(){
+ const v=$('#c1v');if(!c1Stream||!v.videoWidth)return null;
+ const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+ const fl=$('#c1flash');fl.classList.add('on');requestAnimationFrame(()=>requestAnimationFrame(()=>fl.classList.remove('on')));
+ const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.92));c.width=c.height=0;return b?new File([b],'camera.jpg',{type:'image/jpeg'}):null;
+}
+const c1Hand=(e,h)=>{const fs=[...e.target.files];if(!fs.length)return;closeCam1();go(true);h({target:{files:fs,set value(v){e.target.value=v}}})};
+$('#c1file').addEventListener('click',async e=>{if(!c1Stream)return;e.preventDefault();if(manyBusy())return;const f=await c1Grab();if(!f){toast('사진을 찍지 못했어요. 다시 눌러 주세요');return}closeCam1();go(true);onFile(f,true)});
+$('#c1file').onchange=e=>c1Hand(e,$('#shoot').onchange);
+$('#c1pick').onchange=e=>c1Hand(e,$('#pick').onchange);
+$('#c1temp').onchange=e=>c1Hand(e,$('#tshoot').onchange);
+$('#camFirst').checked=CFG().camFirst!==false;
+$('#camFirst').onchange=e=>{CFG().camFirst=e.target.checked;saveCfg()};
 drawModes();drawSettings();tick();render();
+if(CFG().camFirst!==false)openCam1();
 $('#parkTop').onclick=e=>{if(e.target.closest('[data-act],[data-view]'))$('#panel').onclick(e)};
 let lastDay=ymd(now());
 setInterval(()=>{if(document.hidden||$('#modal').classList.contains('on'))return;const m=tick(),day=ymd(now()),nd=day!==lastDay;lastDay=day;if(m||nd||tab==='temp'||S.items.some(i=>i.cat==='parking'&&i.status==='active'))render()},60000);
