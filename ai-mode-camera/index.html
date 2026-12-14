@@ -224,6 +224,16 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .qrow{display:flex;gap:6px;margin-bottom:10px}
 .qrow input{flex:1;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid #3a3d44;background:#1b1d21;color:#f3f1ec}
 .sheet button.mic[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.co .cothumb{display:block;max-width:180px;max-height:180px;border-radius:12px;margin:0 auto 6px;object-fit:cover}
+.co .chk{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px;font-size:14px}
+.co .chk li{padding:8px 10px;border-radius:10px;background:var(--card)}
+.co .chk li.no{color:light-dark(#9a3b12,#f3a37f)}
+.co .coai h4{margin:10px 0 4px;font-size:14px}.co .coai ul{margin:0;padding-left:18px;font-size:14px;display:grid;gap:4px}
+.co .cogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:10px 0}
+.co .cogrid figure{margin:0;border:2px solid var(--line);border-radius:12px;padding:6px;display:grid;gap:6px;font-size:13px}
+.co .cogrid figure.best{border-color:var(--acc)}
+.co .cogrid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px}
+.co .cogrid figcaption{display:grid;gap:2px;color:var(--mute)}.co .cogrid figcaption b{color:var(--ink)}
 #rtWrap{overflow:hidden;border-radius:12px;position:relative}
 .rt canvas{width:100%;height:auto;max-height:46vh;object-fit:contain;border-radius:12px;background:#111;display:block;touch-action:none}
 .rt .sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin-top:6px}
@@ -708,7 +718,7 @@ $('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(manyBu
 let MULTI=null;
 function chooseMulti(fs){
  MULTI=fs;cur=null;$('#vf').classList.remove('busy');$('#hint').hidden=true;const n=Math.min(fs.length,20),d=CFG().tempDays;
- sheet(`<div class="what">사진 ${fs.length}장을 골랐어요</div><div class="ask">어떻게 정리할까요?${fs.length>20?' 한 번에 20장까지만 해요.':''}</div><div class="row">${ai&&mode==='ai'?'<button type="button" class="yes" data-mall="ai">AI로 하나씩 분류</button>':''}<button type="button"${ai&&mode==='ai'?'':' class="yes"'} data-mall="temp">모두 임시 ${d}일</button><button type="button" data-cancel>취소</button></div>`);
+ sheet(`<div class="what">사진 ${fs.length}장을 골랐어요</div><div class="ask">어떻게 정리할까요?${fs.length>20?' 한 번에 20장까지만 해요.':''}</div><div class="row">${ai&&mode==='ai'?'<button type="button" class="yes" data-mall="ai">AI로 하나씩 분류</button>':''}<button type="button"${ai&&mode==='ai'?'':' class="yes"'} data-mall="temp">모두 임시 ${d}일</button>${fs.length<=5?'<button type="button" data-mall="coach">프로필 사진 고르기</button>':''}<button type="button" data-cancel>취소</button></div>`);
 }
 async function allTemp(files){if(batching)return;batching=true;try{await allTemp0(files)}finally{batching=false}}
 async function allTemp0(files){
@@ -748,7 +758,7 @@ function suggest(v){
  const ctx=k==='food'&&((h>=11&&h<14)||(h>=17&&h<20))?'식사 시간대라 칼로리 기록을 먼저 물어봤어요':low?'확실하지 않아서 한 번 더 물어봐요':pp?'AI가 밝기·색감·피부를 자연스럽게 맞춰줘요. 저장 전에 직접 조절할 수 있어요':k==='memory'?'폰 갤러리에 저장하면 원본 화질 그대로 내려받아요':'틀린 내용은 저장한 뒤 수정할 수 있어요';
  const det=detail(v);
  const btns=k==='memory'
-  ?`${pp?'<button type="button" class="yes" data-rt>인물 보정</button>':''}<button type="button" ${pp?'':'class="yes"'} data-yes data-dl ${dl?'':'hidden'}>폰 갤러리에 저장</button><button type="button" ${dl||pp?'':'class="yes"'} data-yes>앱에만 보관</button>`
+  ?`${pp?'<button type="button" class="yes" data-rt>인물 보정</button><button type="button" data-coach>프로필 코칭</button>':''}<button type="button" ${pp?'':'class="yes"'} data-yes data-dl ${dl?'':'hidden'}>폰 갤러리에 저장</button><button type="button" ${dl||pp?'':'class="yes"'} data-yes>앱에만 보관</button>`
   :`<button type="button" class="yes" data-yes>${k==='temp'?((v.temp&&+v.temp.days)||CFG().tempDays)+'일만 보관':CAT[k].yes}</button>`;
  const guess=k==='memory'?esc(ro(String(v.label||'일반 사진').trim()))+' 추정돼요':CAT[k].ask;
  sheet(`<div class="what">${k==='memory'?(pp?'인물 사진':'일반 사진'):esc(v.label||CAT[k].name)+' 인식'}${low?' (확신 낮음)':''}</div>
@@ -760,7 +770,7 @@ $('#sheet').onclick=e=>{
  if(e.target.closest('a[data-gcal]')&&cur&&cur.ai){setTimeout(()=>{if(cur)accept('event')},0);return}
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-stop')){batchStop=true;return}
- const ma=b.dataset.mall;if(ma){const fs=MULTI;MULTI=null;if(!fs)return;if(ma==='ai')batch(fs);else allTemp(fs);return}
+ const ma=b.dataset.mall;if(ma){const fs=MULTI;MULTI=null;if(!fs)return;if(ma==='coach'){resetVF();openCoachMulti(fs);return}if(ma==='ai')batch(fs);else allTemp(fs);return}
  if(b.hasAttribute('data-cancel')){resetVF();return}
  if(b.hasAttribute('data-mic')){micClick();return}
  if(!cur)return;
@@ -786,6 +796,7 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-trsave')){const v=cur.trIn;if(!v||v.saved)return;makeItem('translate',{label:v.label||'번역',translate:{lang:v.lang,target:v.target,original:v.original,translated:v.translated}},cur.thumb,cur.file);v.saved=true;suggest(cur.ai);render();toast('번역을 메모에 저장했어요');return}
  if(b.hasAttribute('data-savetr')){const v=cur.tr||{};cur.ai={category:'translate',label:v.label||'번역',translate:{lang:v.lang,target:v.target,original:v.original,translated:v.translated}};accept('translate');return}
  if(b.hasAttribute('data-saveask')){saveAsk(false);return}
+ if(b.hasAttribute('data-coach')){const f=cur.file||cur.blob;openCoach({file:f,thumb:cur.thumb,fromCam:true});return}
  if(b.hasAttribute('data-rt')){const p=cur.ai&&cur.ai.retouch;const it=accept('memory');openRetouch(it,p);return}
  if(b.hasAttribute('data-other')){showPicker();return}
  if(b.hasAttribute('data-back')){suggest(cur.ai);return}
@@ -1128,7 +1139,7 @@ function fxEngine(){
  FX.p=(async()=>{
   if(FX.off||!fxGL()){FX.off=true;throw new Error('nogl')}
   const mod=fxMod();await fxScript('face_model.js','__FACE_MODEL');const {FaceLandmarker}=await mod;
-  return await FaceLandmarker.createFromOptions(fxFiles(),{baseOptions:{modelAssetBuffer:fxBytes('__FACE_MODEL'),delegate:'CPU'},runningMode:'IMAGE',numFaces:5});
+  return await FaceLandmarker.createFromOptions(fxFiles(),{baseOptions:{modelAssetBuffer:fxBytes('__FACE_MODEL'),delegate:'CPU'},runningMode:'IMAGE',numFaces:5,outputFaceBlendshapes:true});
  })();
  FX.p.catch(()=>{FX.p=null});
  return FX.p;
@@ -1165,9 +1176,9 @@ async function fxPerson(im){
  let n=0;for(let i=0;i<q.length;i++)if(q[i]>128)n++;if(n<q.length*.02)return null;
  return {w,h,q};
 }
+async function fxDetect(c){const fl=await Promise.race([fxEngine(),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),45000))]);return fl.detect(c)}
 async function fxFaces(im){
- const fl=await Promise.race([fxEngine(),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),45000))]);
- const c=toCanvas(im,1024);let r;try{r=fl.detect(c)}finally{c.width=c.height=0}
+ const c=toCanvas(im,1024);let r;try{r=await fxDetect(c)}finally{c.width=c.height=0}
  return ((r&&r.faceLandmarks)||[]).filter(L=>L&&L.length>=468).map(L=>L.map(q=>[q.x,q.y]));
 }
 const FO=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109],
@@ -1372,6 +1383,92 @@ function drawSplit(){
 }
 async function copyText(t,msg){try{await navigator.clipboard.writeText(t);toast(msg||'복사했어요')}catch(e){toast('복사가 막혀 있어요. 길게 눌러 복사해 주세요')}}
 
+/* ---------- 프로필 사진 코칭: 외모가 아니라 사진(빛·구도·초점·표정)을 봐요 ---------- */
+let coSt=null;
+const coArr=a=>Array.isArray(a)?a:[];
+const COPROMPT=m=>`이 사진을 소개팅·SNS 프로필 사진으로 쓰려고 해. 사람의 외모·얼굴 생김새·몸매·나이·피부색은 평가하거나 언급하지 말고, 점수도 매기지 마. 사진을 찍는 방법만 코칭해: 빛(밝기·역광·그림자), 구도(얼굴 크기·위치·수평), 초점·흔들림, 배경(어수선함), 표정·자세의 자연스러움(눈 감김, 어색한 각도), 옷매무새·소품 정돈.
+${m?'앱이 잰 값(참고): '+m+'\n':''}JSON 하나만 답해: {"person":true,"summary":"사진 기준 한 줄 총평","good":["잘된 점, 최대 3개"],"tips":[{"what":"빛|구도|초점|배경|표정|기타","tip":"바로 따라 할 수 있는 구체적인 방법"}],"tone":{"brightness":0,"contrast":0,"warmth":0,"saturation":0,"smooth":0}}
+tips는 최대 4개, 중요한 것부터. tone은 이 사진을 자연스럽게 보정할 값(brightness·contrast·warmth·saturation -30~30, smooth 0~50). 사람이 없으면 person:false.`;
+const COMULTI=n=>`사진 ${n}장(순서대로 1번~${n}번)은 같은 사람의 프로필 사진 후보야. 외모·생김새는 평가하지 말고, 사진의 빛·구도·초점·배경·표정의 자연스러움만 비교해서 프로필로 쓰기 가장 좋은 사진을 골라.
+JSON 하나만 답해: {"best":번호,"why":"고른 이유 한두 문장","notes":["1번 사진 한 줄","2번 사진 한 줄"]}`;
+/* 폰 안에서 재는 값: 얼굴 크기·위치·기울기, 얼굴 밝기·역광, 흔들림, 눈 감김 */
+async function coMeasure(file){
+ const L=await loadImgEl(file);let c;try{c=toCanvas(L.im,1024)}finally{URL.revokeObjectURL(L.u)}
+ const w=c.width,h=c.height,d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data,m={w,h,face:null,n:0};
+ const lum=(x0,y0,x1,y1)=>{let s=0,n=0;for(let y=y0;y<y1;y+=2)for(let x=x0;x<x1;x+=2){const i=(y*w+x)*4;s+=.299*d[i]+.587*d[i+1]+.114*d[i+2];n++}return n?s/n:0};
+ m.all=lum(0,0,w,h);
+ try{const r=await fxDetect(c);const F=((r&&r.faceLandmarks)||[]).filter(L=>L&&L.length>=468);m.n=F.length;
+  if(F.length){let bi=0,ba=0;F.forEach((L,k)=>{const xs=L.map(q=>q.x),ys=L.map(q=>q.y),a=(Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys));if(a>ba){ba=a;bi=k}});
+   const Lm=F[bi],xs=Lm.map(q=>q.x*w),ys=Lm.map(q=>q.y*h),x0=Math.max(0,Math.floor(Math.min(...xs))),x1=Math.min(w,Math.ceil(Math.max(...xs))),y0=Math.max(0,Math.floor(Math.min(...ys))),y1=Math.min(h,Math.ceil(Math.max(...ys)));
+   const bs=(r.faceBlendshapes&&r.faceBlendshapes[bi]&&r.faceBlendshapes[bi].categories)||[],sc=n=>{const q=bs.find(x=>x.categoryName===n);return q?q.score:0};
+   m.face={x0,y0,x1,y1,size:(y1-y0)/h,cx:(x0+x1)/2/w,cy:(y0+y1)/2/h,tilt:Math.atan2((Lm[263].y-Lm[33].y)*h,(Lm[263].x-Lm[33].x)*w)*180/Math.PI,blink:Math.min(sc('eyeBlinkLeft'),sc('eyeBlinkRight'))}}
+ }catch(e){m.off=true}
+ const f=m.face,bx=f?[f.x0,f.y0,f.x1,f.y1]:[Math.round(w*.3),Math.round(h*.25),Math.round(w*.7),Math.round(h*.65)];
+ m.fl=lum(...bx);
+ /* 흔들림: 얼굴(없으면 가운데)을 256px로 맞춰서 라플라시안 분산 */
+ const cw=256,ch=Math.max(8,Math.round(256*(bx[3]-bx[1])/Math.max(1,bx[2]-bx[0]))),cc=document.createElement('canvas');cc.width=cw;cc.height=ch;const cx=cc.getContext('2d',{willReadFrequently:true});cx.drawImage(c,bx[0],bx[1],bx[2]-bx[0],bx[3]-bx[1],0,0,cw,ch);
+ const g=cx.getImageData(0,0,cw,ch).data,G=i=>.299*g[i]+.587*g[i+1]+.114*g[i+2];let s=0,s2=0,n=0;
+ for(let y=1;y<ch-1;y++)for(let x=1;x<cw-1;x++){const i=(y*cw+x)*4,v=4*G(i)-G(i-4)-G(i+4)-G(i-cw*4)-G(i+cw*4);s+=v;s2+=v*v;n++}
+ m.sharp=(n?s2/n-(s/n)*(s/n):0)/Math.max(.15,(m.fl/128)**2);c.width=c.height=cc.width=0;
+ return m;
+}
+function coChecks(m){
+ const C=[],f=m.face,add=(ok,t)=>C.push({ok,t});
+ if(f){if(m.n>1)add(false,`${m.n}명이 나와요. 프로필은 혼자 나온 사진이 좋아요`);
+  add(f.size>=.18&&f.size<=.6,f.size<.18?'얼굴이 작아요. 한두 걸음 다가가거나 가슴 위까지 나오게 잘라 보세요':f.size>.6?'얼굴이 너무 꽉 차요. 조금 떨어져서 어깨까지 나오게 찍어 보세요':'얼굴 크기가 알맞아요');
+  add(Math.abs(f.cx-.5)<.18,Math.abs(f.cx-.5)<.18?'얼굴이 가운데 쪽에 있어요':'얼굴이 한쪽으로 치우쳐 있어요. 가운데 쪽으로 맞춰 보세요');
+  add(Math.abs(f.tilt)<10,Math.abs(f.tilt)<10?'얼굴 수평이 맞아요':'고개나 폰이 기울었어요. 수평을 맞춰 보세요');
+  if(f.blink>.5)add(false,'눈을 감은 순간이에요. 여러 장 연속으로 찍어서 고르세요')}
+ else if(!m.off){add(false,'얼굴을 찾지 못했어요. 얼굴이 크고 잘 보이게 찍어 보세요');return C}
+ add(m.fl>=80&&m.fl<=205,m.fl<80?'얼굴이 어두워요. 창문이나 조명을 마주 보고 찍어 보세요':m.fl>205?'얼굴이 너무 밝아 하얗게 날아갔어요. 직사광선을 피해 보세요':'얼굴 밝기가 알맞아요');
+ if(m.all-m.fl>35)add(false,'뒤가 더 밝은 역광이에요. 빛을 등지지 말고 빛 쪽을 보고 찍어 보세요');
+ add(m.sharp>=40,m.sharp<40?'흔들렸거나 초점이 안 맞았어요. 폰을 고정하고 화면에서 얼굴을 눌러 초점을 맞춰 보세요':'초점이 잘 맞았어요');
+ return C;
+}
+const coPen=m=>coChecks(m).filter(x=>!x.ok).length+(m.face?0:2)+(m.sharp<40?1:0);
+function coDraw(){
+ const s=coSt;if(!s)return;
+ if(s.multi){const r=s.res||{},best=r.best;
+  openModal(`<div class="co"><h3>프로필 사진 고르기</h3><p class="note">외모가 아니라 사진(빛·구도·초점·표정)을 비교해요</p>
+  <div class="cogrid">${s.files.map((f,k)=>`<figure class="${best===k?'best':''}"><img src="${esc(s.th[k]||'')}" alt="${k+1}번 사진"><figcaption><b>${k+1}번${best===k?' · 추천':''}</b>${esc((r.notes&&r.notes[k])||'')}</figcaption><button type="button" data-cone="${k}">이 사진 코칭</button></figure>`).join('')}</div>
+  <p class="note" style="color:var(--ink)">${s.busy?'사진을 비교하는 중…':esc(r.why||'')}</p>
+  <div class="btns"><button type="button" data-close>닫기</button>${best!=null?`<button type="button" class="p" data-copick="${best}">추천 사진 담고 보정</button>`:''}</div></div>`);return}
+ const ch=s.m?coChecks(s.m):[],a=s.ai;
+ openModal(`<div class="co"><h3>프로필 사진 코칭</h3><img class="cothumb" src="${esc(s.thumb||'')}" alt="코칭할 사진">
+ <p class="note">외모가 아니라 사진(빛·구도·초점·표정)을 봐요</p>
+ ${s.m?`<ul class="chk">${ch.map(x=>`<li class="${x.ok?'ok':'no'}">${x.ok?'✓':'!'} ${esc(x.t)}</li>`).join('')}</ul>${s.m.off?'<p class="note">이 화면에서는 얼굴 인식을 쓸 수 없어서 밝기·흔들림만 쟀어요</p>':''}`:'<p class="note">사진을 재는 중…</p>'}
+ ${ai?(a?(a.person===false?'<p>사람이 나온 사진이 아닌 것 같아요.</p>':`<div class="coai"><p><b>${esc(a.summary||'')}</b></p>${(a.good||[]).length?`<h4>잘된 점</h4><ul>${a.good.slice(0,3).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}${(a.tips||[]).length?`<h4>이렇게 해 보세요</h4><ul>${a.tips.slice(0,4).map(t=>`<li><b>${esc(t.what||'')}</b> ${esc(t.tip||'')}</li>`).join('')}</ul>`:''}</div>`):`<p class="note">${s.err?esc(s.err):'AI가 사진을 보는 중…'}</p>`):''}
+ <div class="btns wrap"><button type="button" data-close>닫기</button>${s.fromCam?'<button type="button" data-coagain>다시 찍기</button>':''}<button type="button" class="p" data-cort>${s.it?'보정하기':'담고 보정하기'}</button></div></div>`);
+}
+async function openCoach(src){
+ const file=src.file;if(!file){toast('사진이 이 기기에 없어요');return}
+ const s=coSt={file,it:src.it||null,fromCam:!!src.fromCam,thumb:src.thumb||'',m:null,ai:null};
+ if(!s.thumb){try{s.thumb=await shrink(file,200,true,.7)}catch(e){}}
+ coDraw();
+ try{s.m=await coMeasure(file)}catch(e){s.m=null}if(coSt!==s)return;coDraw();
+ if(!ai)return;
+ try{const b=await shrink(file,1024);const m=s.m,hint=m?[m.face?`얼굴이 화면 높이의 ${Math.round(m.face.size*100)}%`:'얼굴 못 찾음',m.all-m.fl>35?'역광 의심':'',m.sharp<40?'흔들림 의심':'',m.face&&m.face.blink>.5?'눈 감김':''].filter(Boolean).join(', '):'';
+  const v=await callAI(COPROMPT(hint),b,{json:true});if(coSt!==s)return;s.ai={person:v.person!==false,summary:clip(String(v.summary||''),80),good:coArr(v.good).map(String).slice(0,3),tips:coArr(v.tips).filter(t=>t&&t.tip).map(t=>({what:String(t.what||''),tip:String(t.tip)})).slice(0,4),tone:v.tone||{}};
+ }catch(e){if(coSt!==s)return;s.err='AI 코칭을 받지 못했어요. 위의 측정 결과를 참고해 주세요'}
+ coDraw();
+}
+async function openCoachMulti(files){
+ files=files.slice(0,5);const s=coSt={multi:true,files,th:[],res:null,busy:true};
+ for(const f of files){try{s.th.push(await shrink(f,240,true,.75))}catch(e){s.th.push('')}}
+ if(coSt!==s)return;coDraw();
+ const ms=[];for(const f of files){try{ms.push(await coMeasure(f))}catch(e){ms.push(null)}}
+ if(coSt!==s)return;
+ let best=0,bp=1e9;ms.forEach((m,k)=>{const p=m?coPen(m):99;if(p<bp){bp=p;best=k}});
+ s.res={best,why:'흔들림·밝기·얼굴 크기를 재서 가장 잘 나온 사진을 골랐어요',notes:ms.map(m=>m?coChecks(m).filter(x=>!x.ok).map(x=>x.t.split('.')[0]).slice(0,1)[0]||'잘 나왔어요':'열 수 없어요')};
+ if(ai){try{const bs=[];for(const f of files)bs.push(await shrink(f,768));const v=await callAI(COMULTI(files.length),null,{json:true,images:bs});if(coSt!==s)return;
+  const b=Math.round(+v.best)-1;if(b>=0&&b<files.length)s.res={best:b,why:clip(String(v.why||''),160),notes:files.map((_,k)=>clip(String((coArr(v.notes)[k])||s.res.notes[k]||''),60))}}catch(e){}}
+ if(coSt!==s)return;s.busy=false;coDraw();
+}
+async function coToRetouch(file,it,tone){
+ if(!it){let th;try{th=await shrink(file,200,true,.7)}catch(e){toast('사진을 열지 못했어요');return}it=makeItem('memory',{category:'memory',label:'프로필 사진',people:true},th,file);render();await new Promise(r=>setTimeout(r,300))}
+ coSt=null;openRetouch(it,tone&&Object.keys(tone).length?tone:null);
+}
+
 /* ---------- 이번 주 리포트 ---------- */
 function reportPanel(){
  const t=now(),to=ymd(t),from=ymd(t-6*DAY),pf=ymd(t-13*DAY),I=S.items;
@@ -1471,7 +1568,7 @@ function acts(it){
  if(it.cat==='event'&&parseWhen(it.data.start)){if(dl)a+=B('evics','캘린더에 넣기');const g=gcalUrl(it.data);if(g)a+=`<a class="abtn" href="${esc(g)}" target="_blank" rel="noopener noreferrer">구글 캘린더</a>`}
  if(it.cat==='card')a+=B('vcopy','연락처 복사');
  if(tts&&(NOTE_CATS.includes(it.cat)))a+=B('say',speaking?'멈추기':'읽어주기');
- if(it.cat==='memory'||it.cat==='temp')a+=B('retouch','보정');
+ if(it.cat==='memory'||it.cat==='temp')a+=B('retouch','보정')+B('coach','프로필 코칭');
  if(it.data&&it.data.retouched)a+=B('unrt','원본으로');
  if(it.cat==='place')for(const [n,u] of mapLinks(it.data||{}))a+=`<a class="abtn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>`;
  if(PLACE_FROM.includes(it.cat))a+=B('toplace','장소 저장');
@@ -1593,6 +1690,7 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
  if(a==='code'){openCode(it);return}
  if(a==='split'){openSplit(it);return}
  if(a==='retouch'){openRetouch(it);return}
+ if(a==='coach'){(async()=>{const f=(await imgBlob(it.id+'_o'))||(await imgBlob(it.id));if(!f){toast('원본은 찍은 기기에만 있어서 이 기기에서는 코칭할 수 없어요');return}openCoach({file:f,it,thumb:it.thumb})})();return}
  if(a==='unrt'){unRetouch(it);return}
  if(a==='say'){const d=it.data||{};say(it.cat==='translate'?d.translated:it.cat==='ask'?d.a:d.text);return}
  if(a==='vcopy'){const d=it.data||{};copyText([d.name,d.company,d.phone,d.email].filter(Boolean).join('\n'),'연락처를 복사했어요');return}
@@ -1609,7 +1707,7 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
 /* ---------- 수정 ---------- */
 let mRet=null;
 function openModal(html){const was=$('#modal').classList.contains('on');if(!was)mRet=document.activeElement;$('#mbox').innerHTML=html;const h=$('#mbox h3');if(h){h.id='mTitle';$('#modal').setAttribute('aria-labelledby','mTitle')}$('#modal').classList.add('on');if(!was){const f=h||$('#mbox').querySelector('button');if(f){if(f===h)h.tabIndex=-1;f.focus({preventScroll:true})}}}
-function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
+function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;coSt=null;if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
 let editing=null;
 function fieldsHTML(cat,d){
  return FIELDS[cat].map(([k,l,t])=>{
@@ -1638,6 +1736,11 @@ $('#modal').onchange=e=>{
 };
 $('#modal').onclick=e=>{
  if(e.target===$('#modal')||e.target.closest('[data-close]')){closeModal();return}
+ if(coSt){const s=coSt;
+  if(e.target.closest('[data-coagain]')){closeModal();resetVF();$('#shoot').click();return}
+  if(e.target.closest('[data-cort]')){const tone=s.ai&&s.ai.tone;if(s.fromCam&&cur){const it=accept('memory');coSt=null;openRetouch(it,tone&&Object.keys(tone).length?tone:null)}else coToRetouch(s.file,s.it,tone);return}
+  const one=e.target.closest('[data-cone]');if(one&&s.multi){const f=s.files[+one.dataset.cone];openCoach({file:f,thumb:s.th[+one.dataset.cone]});return}
+  const pk=e.target.closest('[data-copick]');if(pk&&s.multi){coToRetouch(s.files[+pk.dataset.copick],null,null);return}}
  if(e.target.closest('[data-rtsave]')){rtSave();return}
  if(e.target.closest('[data-rtai]')){rtAI();return}
  if(e.target.closest('[data-rtzero]')&&rtState){const s=rtState;s.p=clampP({});s.note='';if(s.heals.length){s.heals=[];rtPrep(s)}rtSliders();rtDraw();return}
