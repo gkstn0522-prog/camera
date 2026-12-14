@@ -234,6 +234,17 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .co .cogrid figure.best{border-color:var(--acc)}
 .co .cogrid img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px}
 .co .cogrid figcaption{display:grid;gap:2px;color:var(--mute)}.co .cogrid figcaption b{color:var(--ink)}
+.cl .note,.co .note{font-size:13px;color:var(--mute);margin:4px 0}
+.cl h4{margin:14px 0 4px;font-size:15px}
+.cl .clgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:6px 0}
+.cl .clgrid.grp{padding:6px;border:1px dashed var(--line);border-radius:12px}
+.cl figure{margin:0;font-size:11px;color:var(--mute)}
+.cl figure label{position:relative;display:block;cursor:pointer}
+.cl figure img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;display:block}
+.cl figure.keep img{outline:3px solid var(--acc);outline-offset:-3px}
+.cl .cltag{position:absolute;left:4px;bottom:4px;background:#000b;color:#fff;font-size:11px;padding:1px 6px;border-radius:6px}
+.cl figure input{position:absolute;right:4px;top:4px;width:22px;height:22px;accent-color:var(--acc)}
+.cl figcaption{margin-top:3px;line-height:1.3;word-break:break-all}
 #rtWrap{overflow:hidden;border-radius:12px;position:relative}
 .rt canvas{width:100%;height:auto;max-height:46vh;object-fit:contain;border-radius:12px;background:#111;display:block;touch-action:none}
 .rt .sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin-top:6px}
@@ -718,7 +729,7 @@ $('#pick').onchange=e=>{const fs=[...e.target.files];e.target.value='';if(manyBu
 let MULTI=null;
 function chooseMulti(fs){
  MULTI=fs;cur=null;$('#vf').classList.remove('busy');$('#hint').hidden=true;const n=Math.min(fs.length,20),d=CFG().tempDays;
- sheet(`<div class="what">사진 ${fs.length}장을 골랐어요</div><div class="ask">어떻게 정리할까요?${fs.length>20?' 한 번에 20장까지만 해요.':''}</div><div class="row">${ai&&mode==='ai'?'<button type="button" class="yes" data-mall="ai">AI로 하나씩 분류</button>':''}<button type="button"${ai&&mode==='ai'?'':' class="yes"'} data-mall="temp">모두 임시 ${d}일</button>${fs.length<=5?'<button type="button" data-mall="coach">프로필 사진 고르기</button>':''}<button type="button" data-cancel>취소</button></div>`);
+ sheet(`<div class="what">사진 ${fs.length}장을 골랐어요</div><div class="ask">어떻게 정리할까요?${fs.length>20?' AI 분류·임시함은 한 번에 20장까지만 해요.':''}</div><div class="row">${ai&&mode==='ai'?'<button type="button" class="yes" data-mall="ai">AI로 하나씩 분류</button>':''}<button type="button"${ai&&mode==='ai'?'':' class="yes"'} data-mall="temp">모두 임시 ${d}일</button><button type="button" data-mall="clean">갤러리 대청소</button>${fs.length<=5?'<button type="button" data-mall="coach">프로필 사진 고르기</button>':''}<button type="button" data-cancel>취소</button></div>`);
 }
 async function allTemp(files){if(batching)return;batching=true;try{await allTemp0(files)}finally{batching=false}}
 async function allTemp0(files){
@@ -770,7 +781,7 @@ $('#sheet').onclick=e=>{
  if(e.target.closest('a[data-gcal]')&&cur&&cur.ai){setTimeout(()=>{if(cur)accept('event')},0);return}
  const b=e.target.closest('button');if(!b)return;
  if(b.hasAttribute('data-stop')){batchStop=true;return}
- const ma=b.dataset.mall;if(ma){const fs=MULTI;MULTI=null;if(!fs)return;if(ma==='coach'){resetVF();openCoachMulti(fs);return}if(ma==='ai')batch(fs);else allTemp(fs);return}
+ const ma=b.dataset.mall;if(ma){const fs=MULTI;MULTI=null;if(!fs)return;if(ma==='coach'){resetVF();openCoachMulti(fs);return}if(ma==='clean'){cleanScan(fs);return}if(ma==='ai')batch(fs);else allTemp(fs);return}
  if(b.hasAttribute('data-cancel')){resetVF();return}
  if(b.hasAttribute('data-mic')){micClick();return}
  if(!cur)return;
@@ -1469,6 +1480,72 @@ async function coToRetouch(file,it,tone){
  coSt=null;openRetouch(it,tone&&Object.keys(tone).length?tone:null);
 }
 
+/* ---------- 갤러리 대청소: 흔들린 사진·비슷한 사진·스크린샷 찾기 (폰 안에서만, AI 안 씀) ---------- */
+let clSt=null;
+async function clLoad(f,max){
+ try{if(window.createImageBitmap){const b0=await createImageBitmap(f);const k=Math.min(1,max/Math.max(b0.width,b0.height)),w=Math.max(1,Math.round(b0.width*k)),h=Math.max(1,Math.round(b0.height*k));const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d',{willReadFrequently:true}).drawImage(b0,0,0,w,h);b0.close&&b0.close();return c}}catch(e){}
+ const L=await loadImgEl(f);try{return toCanvas(L.im,max)}finally{URL.revokeObjectURL(L.u)}
+}
+/* 선명도: 4×4 칸마다 라플라시안 분산을 재서 가장 선명한 두 칸의 평균(배경이 흐린 인물 사진은 통과) */
+function clSharp(g,w,h){
+ const T=[];const tw=Math.floor(w/4),th=Math.floor(h/4);
+ for(let ty=0;ty<4;ty++)for(let tx=0;tx<4;tx++){let s=0,s2=0,n=0,l=0;
+  for(let y=Math.max(1,ty*th);y<Math.min(h-1,(ty+1)*th);y++)for(let x=Math.max(1,tx*tw);x<Math.min(w-1,(tx+1)*tw);x++){const i=y*w+x,v=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=v;s2+=v*v;l+=g[i];n++}
+  if(n){const m=l/n;T.push((s2/n-(s/n)**2)/Math.max(.15,(m/128)**2))}}
+ T.sort((a,b)=>b-a);return T.length>1?(T[0]+T[1])/2:(T[0]||0);
+}
+function clHash(c){const s=document.createElement('canvas');s.width=9;s.height=8;const x=s.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(c,0,0,9,8);const d=x.getImageData(0,0,9,8).data,b=[];
+ for(let y=0;y<8;y++)for(let i=0;i<8;i++){const p=(y*9+i)*4,q=p+4;b.push((d[p]+d[p+1]+d[p+2])>(d[q]+d[q+1]+d[q+2])?1:0)}return b}
+const clDist=(a,b)=>{let n=0;for(let i=0;i<64;i++)n+=a[i]!==b[i];return n};
+async function clOne(f){
+ const c=await clLoad(f,768),w=c.width,h=c.height,d=c.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data,g=new Float32Array(w*h);let L=0;
+ for(let i=0;i<g.length;i++){g[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];L+=g[i]}
+ const r={f,name:f.name||'',size:f.size||0,t:f.lastModified||0,w,h,lum:L/g.length,sharp:clSharp(g,w,h),hash:clHash(c)};
+ const tc=document.createElement('canvas'),k=160/Math.max(w,h);tc.width=Math.max(1,Math.round(w*k));tc.height=Math.max(1,Math.round(h*k));tc.getContext('2d').drawImage(c,0,0,tc.width,tc.height);r.th=tc.toDataURL('image/jpeg',.7);tc.width=c.width=0;
+ r.shot=/screenshot|screen shot|스크린샷|캡처|capture/i.test(r.name)||(f.type==='image/png'&&!/^IMG|^DSC|^PXL/i.test(r.name));
+ return r;
+}
+const CL_BLUR=45;
+function clGroup(rs){
+ const used=new Set(),G=[];
+ for(let i=0;i<rs.length;i++){if(used.has(i))continue;const g=[i];
+  for(let j=i+1;j<rs.length;j++){if(used.has(j))continue;const near=!rs[i].t||!rs[j].t||Math.abs(rs[i].t-rs[j].t)<30*60e3;if(near&&g.some(k=>clDist(rs[k].hash,rs[j].hash)<=10)){g.push(j);used.add(j)}}
+  if(g.length>1){used.add(i);G.push(g)}}
+ return G;
+}
+async function cleanScan(files){
+ if(batching)return;batching=true;batchStop=false;
+ try{
+  files=files.slice(0,300);const rs=[];let bad=0;
+  for(let i=0;i<files.length&&!batchStop;i++){
+   if(i%3===0)sheet(`<div class="what">갤러리 대청소</div><div class="ask"><span class="num">${i+1} / ${files.length}</span>장 살펴보는 중…</div><div class="what" style="margin-top:4px">사진은 폰 밖으로 나가지 않아요</div><div class="row"><button type="button" data-stop>중단</button></div>`);
+   try{rs.push(await clOne(files[i]))}catch(e){bad++}
+   if(i%5===4)await new Promise(r=>setTimeout(r,0));
+  }
+  resetVF();
+  const groups=clGroup(rs),mark=new Map();
+  for(const g of groups){const keep=g.reduce((a,b)=>rs[b].sharp>rs[a].sharp?b:a,g[0]);for(const k of g)if(k!==keep)mark.set(k,'비슷한 사진');rs[keep].keep=true}
+  rs.forEach((r,k)=>{if(mark.has(k)||r.keep)return;if(r.shot)mark.set(k,'스크린샷');else if(r.sharp<CL_BLUR)mark.set(k,'흔들림');else if(r.lum<30)mark.set(k,'너무 어두움');else if(r.lum>238)mark.set(k,'너무 밝음')});
+  clSt={rs,groups,mark,sel:new Set(mark.keys()),bad,stopped:batchStop};
+  drawClean();
+ }finally{batching=false}
+}
+$('#modal').addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-clk]');if(!c||!clSt)return;const k=+c.dataset.clk;if(c.checked)clSt.sel.add(k);else clSt.sel.delete(k);const st=$('#mbox').scrollTop;drawClean();$('#mbox').scrollTop=st;const n=$('#mbox [data-clk="'+k+'"]');if(n)n.focus({preventScroll:true})});
+function drawClean(){
+ const s=clSt;if(!s)return;const {rs,groups,mark,sel}=s;
+ const fig=k=>{const r=rs[k],why=mark.get(k);return `<figure class="${why?'':'keep'}"><label><img src="${esc(r.th)}" alt=""><span class="cltag">${why?esc(why):'남기기 추천'}</span>${why?`<input type="checkbox" data-clk="${k}" ${sel.has(k)?'checked':''} aria-label="${esc(r.name||'사진')} 지울 목록에 넣기">`:''}</label><figcaption>${esc(clip(r.name||'',22))}${r.t?`<br>${esc(new Date(r.t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}`:''}</figcaption></figure>`};
+ const by=w=>[...mark.entries()].filter(([,v])=>v===w).map(([k])=>k);
+ const n=sel.size,mb=[...sel].reduce((a,k)=>a+rs[k].size,0)/1048576;
+ const sec=(t,ks,sub)=>ks.length?`<h4>${t} <span class="num">${ks.length}장</span></h4>${sub?`<p class="note">${sub}</p>`:''}<div class="clgrid">${ks.map(fig).join('')}</div>`:'';
+ openModal(`<div class="cl"><h3>갤러리 대청소</h3>
+ <p>${rs.length}장 중 <b>지워도 될 사진 ${n}장</b>${mb>=.1?` (약 ${mb.toFixed(mb<10?1:0)}MB)`:''}을 찾았어요.${s.stopped?' (중간에 멈췄어요)':''}${s.bad?` ${s.bad}장은 열 수 없었어요.`:''}</p>
+ ${groups.length?`<h4>비슷한 사진 <span class="num">${groups.length}묶음</span></h4><p class="note">묶음마다 가장 선명한 1장만 남기길 추천해요</p>${groups.map(g=>`<div class="clgrid grp">${g.map(fig).join('')}</div>`).join('')}`:''}
+ ${sec('흔들린 사진',by('흔들림'),'초점이 안 맞았거나 흔들렸어요')}${sec('너무 어둡거나 밝은 사진',[...by('너무 어두움'),...by('너무 밝음')])}${sec('스크린샷',by('스크린샷'),'필요한 내용은 앱에 담고 지우세요')}
+ ${!mark.size?'<p>지울 만한 사진이 없어요. 깔끔하네요!</p>':''}
+ <p class="note">이 앱은 갤러리 사진을 직접 지울 수 없어요. 갤러리 앱에서 같은 날짜·시간의 사진을 골라 지워 주세요. 파일 이름 목록을 복사해서 찾을 때 써도 돼요.</p>
+ <div class="btns wrap"><button type="button" data-close>닫기</button>${n?'<button type="button" data-clcopy>파일 이름 복사</button>':''}</div></div>`);
+}
+
 /* ---------- 이번 주 리포트 ---------- */
 function reportPanel(){
  const t=now(),to=ymd(t),from=ymd(t-6*DAY),pf=ymd(t-13*DAY),I=S.items;
@@ -1707,7 +1784,7 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
 /* ---------- 수정 ---------- */
 let mRet=null;
 function openModal(html){const was=$('#modal').classList.contains('on');if(!was)mRet=document.activeElement;$('#mbox').innerHTML=html;const h=$('#mbox h3');if(h){h.id='mTitle';$('#modal').setAttribute('aria-labelledby','mTitle')}$('#modal').classList.add('on');if(!was){const f=h||$('#mbox').querySelector('button');if(f){if(f===h)h.tabIndex=-1;f.focus({preventScroll:true})}}}
-function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;coSt=null;if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
+function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;coSt=null;clSt=null;if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
 let editing=null;
 function fieldsHTML(cat,d){
  return FIELDS[cat].map(([k,l,t])=>{
@@ -1736,6 +1813,7 @@ $('#modal').onchange=e=>{
 };
 $('#modal').onclick=e=>{
  if(e.target===$('#modal')||e.target.closest('[data-close]')){closeModal();return}
+ if(clSt&&e.target.closest('[data-clcopy]')){const s=clSt;copyText([...s.sel].sort((a,b)=>a-b).map(k=>s.rs[k].name||'(이름 없음)').join('\n'),'파일 이름 '+s.sel.size+'개를 복사했어요');return}
  if(coSt){const s=coSt;
   if(e.target.closest('[data-coagain]')){closeModal();resetVF();$('#shoot').click();return}
   if(e.target.closest('[data-cort]')){const tone=s.ai&&s.ai.tone;if(s.fromCam&&cur){const it=accept('memory');coSt=null;openRetouch(it,tone&&Object.keys(tone).length?tone:null)}else coToRetouch(s.file,s.it,tone);return}
