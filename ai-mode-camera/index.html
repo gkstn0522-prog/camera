@@ -206,6 +206,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .qrow{display:flex;gap:6px;margin-bottom:10px}
 .qrow input{flex:1;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid #3a3d44;background:#1b1d21;color:#f3f1ec}
 .sheet button.mic[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+#rtWrap{overflow:hidden;border-radius:12px;position:relative}
 .rt canvas{width:100%;height:auto;max-height:46vh;object-fit:contain;border-radius:12px;background:#111;display:block;touch-action:none}
 .rt .sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin-top:6px}
 .rt input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
@@ -1077,7 +1078,8 @@ function micClick(){
 $('#autoRead').onchange=e=>{CFG().autoRead=e.target.checked;saveCfg()};
 
 /* ---------- 인물 보정 ---------- */
-const RT_KEYS=[['brightness','밝기',-50,50],['contrast','대비',-50,50],['warmth','따뜻함',-50,50],['saturation','채도',-50,50],['smooth','피부 보정',0,100],['eyes','눈 또렷하게',0,100,1],['teeth','치아 미백',0,100,1]];
+const RT_KEYS=[['brightness','밝기',-50,50],['contrast','대비',-50,50],['warmth','따뜻함',-50,50],['saturation','채도',-50,50],['smooth','피부 보정',0,100],['eyes','눈 또렷하게',0,100,1],['teeth','치아 미백',0,100,1],['bg','배경 흐림',0,100,2],['slim','얼굴 갸름하게',0,100,1],['eyeBig','눈 크게',0,100,1]];
+const RT_AI=['brightness','contrast','warmth','saturation','smooth','eyes','teeth'];
 let rtState=null;
 async function loadImgEl(blob){const u=URL.createObjectURL(blob);const im=new Image();await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=u});return {im,u}}
 function toCanvas(im,max){const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));c.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0,c.width,c.height);return c}
@@ -1086,20 +1088,52 @@ function toCanvas(im,max){const k=Math.min(1,max/Math.max(im.naturalWidth,im.nat
    fx/ 폴더의 파일을 처음 한 번 받아요. WebGL이 막힌 곳에서는 피부색만 보고 보정해요. */
 const FX={p:null,off:false};
 function fxGL(){try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}}
+const fxBase=()=>new URL('fx/',location.href).href;
+function fxScript(name,key){if(window[key])return Promise.resolve();return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=fxBase()+name;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)})}
+function fxBytes(key){const b=atob(window[key]||'');delete window[key];if(!b.length)throw new Error('nomodel');const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+function fxMod(){if(!FX.m){FX.m=import(fxBase()+'vision_bundle.mjs');FX.m.catch(()=>{FX.m=null})}return FX.m}
+const fxFiles=()=>({wasmLoaderPath:fxBase()+'vision_wasm_internal.js',wasmBinaryPath:fxBase()+'vision_wasm_internal.wasm'});
 function fxEngine(){
  if(FX.p)return FX.p;
  FX.p=(async()=>{
   if(FX.off||!fxGL()){FX.off=true;throw new Error('nogl')}
-  const base=new URL('fx/',location.href).href;
-  const mod=import(base+'vision_bundle.mjs');mod.catch(()=>{});
-  if(!window.__FACE_MODEL)await new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=base+'face_model.js';sc.onload=res;sc.onerror=rej;document.head.appendChild(sc)});
-  const {FaceLandmarker}=await mod;
-  const b=atob(window.__FACE_MODEL||'');delete window.__FACE_MODEL;if(!b.length)throw new Error('nomodel');
-  const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
-  return await FaceLandmarker.createFromOptions({wasmLoaderPath:base+'vision_wasm_internal.js',wasmBinaryPath:base+'vision_wasm_internal.wasm'},{baseOptions:{modelAssetBuffer:u,delegate:'CPU'},runningMode:'IMAGE',numFaces:5});
+  const mod=fxMod();await fxScript('face_model.js','__FACE_MODEL');const {FaceLandmarker}=await mod;
+  return await FaceLandmarker.createFromOptions(fxFiles(),{baseOptions:{modelAssetBuffer:fxBytes('__FACE_MODEL'),delegate:'CPU'},runningMode:'IMAGE',numFaces:5});
  })();
  FX.p.catch(()=>{FX.p=null});
  return FX.p;
+}
+function fxSegEngine(){
+ if(FX.s)return FX.s;
+ FX.s=(async()=>{
+  if(FX.off||!fxGL()){FX.off=true;throw new Error('nogl')}
+  const mod=fxMod();await fxScript('seg_model.js','__SEG_MODEL');const {ImageSegmenter}=await mod;
+  return await ImageSegmenter.createFromOptions(fxFiles(),{baseOptions:{modelAssetBuffer:fxBytes('__SEG_MODEL'),delegate:'CPU'},runningMode:'IMAGE',outputConfidenceMasks:true,outputCategoryMask:false});
+ })();
+ FX.s.catch(()=>{FX.s=null});
+ return FX.s;
+}
+/* 한 채널 상자 흐림 (Float32) */
+function fbox(a,w,h,r){const o=new Float32Array(a.length),t=new Float32Array(a.length),q=1/(2*r+1);
+ for(let y=0;y<h;y++){const row=y*w;let s=0;for(let x=-r;x<=r;x++)s+=a[row+Math.min(w-1,Math.max(0,x))];for(let x=0;x<w;x++){t[row+x]=s*q;s+=a[row+Math.min(w-1,x+r+1)]-a[row+Math.max(0,x-r)]}}
+ for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[Math.min(h-1,Math.max(0,y))*w+x];for(let y=0;y<h;y++){o[y*w+x]=s*q;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]}}
+ return o}
+/* 사람 영역: 작은 모델의 흐릿한 경계를 사진의 밝기 경계에 맞춰 다듬어요(guided filter) */
+async function fxPerson(im){
+ const sg=await Promise.race([fxSegEngine(),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),45000))]);
+ const c=toCanvas(im,640),w=c.width,h=c.height;let r,m;
+ try{r=sg.segment(c);const cm=r.confidenceMasks&&r.confidenceMasks[0];if(!cm)return null;m=cm.getAsFloat32Array().slice();if(cm.width!==w||cm.height!==h)return null}
+ finally{try{r&&r.close&&r.close()}catch(e){}}
+ const d=c.getContext('2d').getImageData(0,0,w,h).data;c.width=c.height=0;
+ const I=new Float32Array(w*h);for(let i=0;i<I.length;i++)I[i]=(.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2])/255;
+ const rr=Math.max(4,Math.round(Math.min(w,h)/60)),eps=.004,mI=fbox(I,w,h,rr),mp=fbox(m,w,h,rr),II=new Float32Array(I.length),Ip=new Float32Array(I.length);
+ for(let i=0;i<I.length;i++){II[i]=I[i]*I[i];Ip[i]=I[i]*m[i]}
+ const cII=fbox(II,w,h,rr),cIp=fbox(Ip,w,h,rr),A=new Float32Array(I.length),B=new Float32Array(I.length);
+ for(let i=0;i<I.length;i++){const v=cII[i]-mI[i]*mI[i],cv=cIp[i]-mI[i]*mp[i];A[i]=cv/(v+eps);B[i]=mp[i]-A[i]*mI[i]}
+ const mA=fbox(A,w,h,rr),mB=fbox(B,w,h,rr),q=new Uint8ClampedArray(w*h);
+ for(let i=0;i<I.length;i++){const v=mA[i]*I[i]+mB[i];q[i]=Math.max(0,Math.min(1,(v-.15)/.7))*255}
+ let n=0;for(let i=0;i<q.length;i++)if(q[i]>128)n++;if(n<q.length*.02)return null;
+ return {w,h,q};
 }
 async function fxFaces(im){
  const fl=await Promise.race([fxEngine(),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),45000))]);
@@ -1112,6 +1146,8 @@ const FO=[10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377
  LPO=[61,146,91,181,84,17,314,405,321,375,291,409,270,269,267,0,37,39,40,185],LPI=[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191],
  CHEEK=[50,280,117,346,151,205,425];
 /* 얼굴 영역(빨강)·빼야 할 눈썹·눈·입술(초록)·눈(파랑)·입 안(두 번째 판 빨강)을 작게 그린 뒤 크게 늘려서 가장자리를 부드럽게 해요 */
+function fxPersonUp(pm,w,h){const c=document.createElement('canvas');c.width=pm.w;c.height=pm.h;const x=c.getContext('2d'),id=x.createImageData(pm.w,pm.h);for(let i=0;i<pm.q.length;i++){const v=pm.q[i];id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=v;id.data[i*4+3]=255}x.putImageData(id,0,0);
+ const b=document.createElement('canvas');b.width=w;b.height=h;const y=b.getContext('2d',{willReadFrequently:true});y.imageSmoothingEnabled=true;y.imageSmoothingQuality='high';y.drawImage(c,0,0,w,h);const r=y.getImageData(0,0,w,h).data;b.width=b.height=c.width=0;return r}
 function fxMasks(src,faces){
  const w=src.width,h=src.height,d=src.data,M={face:faces.length>0};if(!M.face)return M;
  let n=0,scb=0,scr=0;
@@ -1133,11 +1169,11 @@ function fxMasks(src,faces){
  return M;
 }
 /* 상자 흐림 두 번 = 부드러운 흐림 */
-function fxBlur(d,w,h,r){
- let a=new Uint8ClampedArray(d),t=new Uint8ClampedArray(d.length);const R=Math.max(1,r|0),q=1/(2*R+1);
- for(let pass=0;pass<2;pass++){
-  for(let y=0;y<h;y++){const row=y*w;for(let c=0;c<3;c++){let s=0;for(let x=-R;x<=R;x++)s+=a[(row+Math.min(w-1,Math.max(0,x)))*4+c];for(let x=0;x<w;x++){t[(row+x)*4+c]=s*q;s+=a[(row+Math.min(w-1,x+R+1))*4+c]-a[(row+Math.max(0,x-R))*4+c]}}}
-  for(let x=0;x<w;x++){for(let c=0;c<3;c++){let s=0;for(let y=-R;y<=R;y++)s+=t[(Math.min(h-1,Math.max(0,y))*w+x)*4+c];for(let y=0;y<h;y++){a[(y*w+x)*4+c]=s*q;s+=t[(Math.min(h-1,y+R+1)*w+x)*4+c]-t[(Math.max(0,y-R)*w+x)*4+c]}}}
+function fxBlur(d,w,h,r,ch,passes){
+ let a=new Uint8ClampedArray(d),t=new Uint8ClampedArray(d.length);const R=Math.max(1,r|0),q=1/(2*R+1),CH=ch||3;
+ for(let pass=0;pass<(passes||2);pass++){
+  for(let y=0;y<h;y++){const row=y*w;for(let c=0;c<CH;c++){let s=0;for(let x=-R;x<=R;x++)s+=a[(row+Math.min(w-1,Math.max(0,x)))*4+c];for(let x=0;x<w;x++){t[(row+x)*4+c]=s*q;s+=a[(row+Math.min(w-1,x+R+1))*4+c]-a[(row+Math.max(0,x-R))*4+c]}}}
+  for(let x=0;x<w;x++){for(let c=0;c<CH;c++){let s=0;for(let y=-R;y<=R;y++)s+=t[(Math.min(h-1,Math.max(0,y))*w+x)*4+c];for(let y=0;y<h;y++){a[(y*w+x)*4+c]=s*q;s+=t[(Math.min(h-1,y+R+1)*w+x)*4+c]-t[(Math.max(0,y-R)*w+x)*4+c]}}}
  }
  return a;
 }
@@ -1153,16 +1189,48 @@ function fxHeal(d,w,h,heals){
    let v=ring;if(best){const sx=Math.round(x+best.ox),sy=Math.round(y+best.oy),j=(sy*w+sx)*4;v=[ring[0]+(d[j]-best.m[0])*.85,ring[1]+(d[j+1]-best.m[1])*.85,ring[2]+(d[j+2]-best.m[2])*.85]}
    for(let c=0;c<3;c++)d[i+c]=d[i+c]+(v[c]-d[i+c])*t}}
 }
-function fxPrep(src,faces,heals){
+function fxPrep(src,faces,heals,person){
  const w=src.width,h=src.height;let base=src.data;
  if(heals&&heals.length){base=new Uint8ClampedArray(src.data);fxHeal(base,w,h,heals)}
- return {w,h,base,blur:fxBlur(base,w,h,Math.max(2,Math.round(Math.min(w,h)/110))),M:fxMasks(src,faces||[])};
+ return {w,h,base,faces:faces||[],pm:person||null,blur:fxBlur(base,w,h,Math.max(2,Math.round(Math.min(w,h)/110))),M:fxMasks(src,faces||[])};
+}
+/* 배경 흐림: 사람 쪽 색이 배경으로 번지지 않게, 배경만 골라서 흐려요 */
+function fxBg(P){
+ if(P.bgB||!P.pm)return P.bgB;
+ const w=P.w,h=P.h,s=P.base,pu=fxPersonUp(P.pm,w,h),pre=new Uint8ClampedArray(s.length);
+ for(let i=0;i<s.length;i+=4){const k=1-pu[i]/255;pre[i]=s[i]*k;pre[i+1]=s[i+1]*k;pre[i+2]=s[i+2]*k;pre[i+3]=k*255}
+ const bb=fxBlur(pre,w,h,Math.max(3,Math.round(Math.min(w,h)/40)),4,3);
+ for(let i=0;i<bb.length;i+=4){const a=bb[i+3];if(a>2){const f=255/a;bb[i]=bb[i]*f;bb[i+1]=bb[i+1]*f;bb[i+2]=bb[i+2]*f}else{bb[i]=s[i];bb[i+1]=s[i+1];bb[i+2]=s[i+2]}bb[i+3]=pu[i]}
+ P.bgB=bb;return bb;
+}
+/* 얼굴형·눈 크기: 얼굴 점을 기준으로 주변 픽셀을 살짝 끌어와요(리퀴파이) */
+function fxWarp(o,w,h,faces,slim,big){
+ if(!(slim>0||big>0)||!faces.length)return;
+ const src=new Uint8ClampedArray(o),P=(L,k)=>[L[k][0]*w,L[k][1]*h];
+ const LJ=[[234,.3],[93,.55],[132,.85],[58,1],[172,1],[136,.95],[150,.8],[149,.6],[176,.4]],RJ=[[454,.3],[323,.55],[361,.85],[288,1],[397,1],[365,.95],[379,.8],[378,.6],[400,.4]];
+ for(const L of faces){
+  const fw=Math.hypot(P(L,454)[0]-P(L,234)[0],P(L,454)[1]-P(L,234)[1]);if(fw<8)continue;
+  const mid=P(L,1),ctl=[],eyes=[];
+  if(slim>0){const mag=slim/100*.045*fw,R=.24*fw;for(const [k,wt] of [...LJ,...RJ]){const c=P(L,k);let dx=c[0]-mid[0],dy=(c[1]-mid[1])*.25;const n=Math.hypot(dx,dy)||1;ctl.push([c[0],c[1],dx/n*mag*wt,dy/n*mag*wt,R])}}
+  if(big>0)for(const [a,b,ir] of [[33,133,468],[362,263,473]]){const p1=P(L,a),p2=P(L,b),ew=Math.hypot(p2[0]-p1[0],p2[1]-p1[1]);const c=L.length>ir?P(L,ir):[(p1[0]+p2[0])/2,(p1[1]+p2[1])/2];eyes.push([c[0],c[1],ew*1.15,big/100*.28])}
+  let x0=w,y0=h,x1=0,y1=0;for(const k of FO){const q=P(L,k);x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])}
+  const pad=.3*fw;x0=Math.max(0,Math.floor(x0-pad));y0=Math.max(0,Math.floor(y0-pad));x1=Math.min(w-1,Math.ceil(x1+pad));y1=Math.min(h-1,Math.ceil(y1+pad));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   let dx=0,dy=0;
+   for(const [cx,cy,vx,vy,R] of ctl){const ex=x-cx,ey=y-cy,d2=(ex*ex+ey*ey)/(R*R);if(d2<1){const f=(1-d2)*(1-d2);dx+=vx*f;dy+=vy*f}}
+   for(const [cx,cy,R,k] of eyes){const ex=x-cx,ey=y-cy,d2=(ex*ex+ey*ey)/(R*R);if(d2<1){const f=k*(1-d2);dx-=ex*f;dy-=ey*f}}
+   if(!dx&&!dy)continue;
+   const sx=Math.min(w-1.001,Math.max(0,x+dx)),sy=Math.min(h-1.001,Math.max(0,y+dy)),ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy,i00=(iy*w+ix)*4,i10=i00+4,i01=i00+w*4,i11=i01+4,j=(y*w+x)*4;
+   for(let c=0;c<3;c++)o[j+c]=(src[i00+c]*(1-fx)+src[i10+c]*fx)*(1-fy)+(src[i01+c]*(1-fx)+src[i11+c]*fx)*fy}
+ }
 }
 const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 function processImg(P,p,out){
+ const bgk=P.pm?Math.max(0,+p.bg||0)/100:0,BG=bgk>0?fxBg(P):null;
  const s=P.base,b=P.blur,o=out.data,M=P.M,A=M.a,Mm=M.m,br=(+p.brightness||0)*1.2,ct=1+(+p.contrast||0)/100,wm=(+p.warmth||0)*.6,st=1+(+p.saturation||0)/100,sm=Math.max(0,+p.smooth||0)/100*.9,ey=M.face?Math.max(0,+p.eyes||0)/100:0,th=M.face?Math.max(0,+p.teeth||0)/100:0,tone=M.tone;
  for(let i=0;i<s.length;i+=4){
   let r=s[i],g=s[i+1],bl=s[i+2];
+  if(BG){const e=bgk*(1-BG[i+3]/255);if(e>0){r+=(BG[i]-r)*e;g+=(BG[i+1]-g)*e;bl+=(BG[i+2]-bl)*e}}
   if(sm>0){const cb=128-.168736*r-.331264*g+.5*bl,cr=128+.5*r-.418688*g-.081312*bl;let sk;
    if(M.face){const dc=cb-tone.cb,dr=cr-tone.cr;sk=Math.exp(-(dc*dc+dr*dr)/500)*(.55+.45*A[i]/255)*(1-A[i+1]/255)}
    else sk=cb>77&&cb<127&&cr>133&&cr<173?Math.min(1,(cb-77)/8,(127-cb)/8,(cr-133)/8,(173-cr)/8):0;
@@ -1174,6 +1242,7 @@ function processImg(P,p,out){
   r=(r-128)*ct+128;g=(g-128)*ct+128;bl=(bl-128)*ct+128;
   const l=.299*r+.587*g+.114*bl;o[i]=l+(r-l)*st;o[i+1]=l+(g-l)*st;o[i+2]=l+(bl-l)*st;o[i+3]=255;
  }
+ if(M.face)fxWarp(o,P.w,P.h,P.faces,Math.max(0,+p.slim||0),Math.max(0,+p.eyeBig||0));
 }
 const clampP=v=>{const o={};for(const [k,,a,b] of RT_KEYS)o[k]=Math.max(a,Math.min(b,Math.round(+((v||{})[k])||0)));return o};
 async function openRetouch(it,params){
@@ -1182,7 +1251,7 @@ async function openRetouch(it,params){
  if(!blob){toast('원본은 찍은 기기에만 있어서 이 기기에서는 보정할 수 없어요');return}
  let L;try{L=await loadImgEl(blob)}catch(e){toast('사진을 열지 못했어요');return}
  const c=toCanvas(L.im,900),x=c.getContext('2d',{willReadFrequently:true}),src=x.getImageData(0,0,c.width,c.height);
- const s=rtState={it,im:L.im,u:L.u,c,src,faces:[],heals:[],healMode:false,face:'wait',P:fxPrep(src,[],[]),p:clampP(params||it.data.retouch),note:params?'AI가 추천한 값이에요. 직접 조절할 수 있어요':''};
+ const s=rtState={it,im:L.im,u:L.u,c,src,faces:[],heals:[],person:null,seg:'wait',healMode:false,face:'wait',z:{k:1,x:0,y:0},P:fxPrep(src,[],[]),p:clampP(params||it.data.retouch),note:params?'AI가 추천한 값이에요. 직접 조절할 수 있어요':''};
  openModal(`<div class="rt"><h3>인물 보정</h3><div id="rtWrap"></div><p class="note" id="rtFace"></p><p class="note" id="rtNote"></p><div id="rtSl"></div>
  <div class="btns wrap"><button type="button" data-rtorig>누르고 있으면 원본</button><button type="button" data-rtheal aria-pressed="false">잡티 지우기</button><button type="button" data-rtundo hidden>잡티 되돌리기</button>${ai?'<button type="button" data-rtai>AI 추천값</button>':''}<button type="button" data-rtzero>초기화</button></div>
  <div class="btns"><button type="button" data-close>취소</button><button type="button" class="p" data-rtsave>보정 저장</button></div></div>`);
@@ -1190,11 +1259,15 @@ async function openRetouch(it,params){
  try{const f=await fxFaces(L.im);if(rtState!==s)return;s.faces=f;s.face=f.length?'ok':'none'}
  catch(e){if(rtState!==s)return;s.face='off'}
  s.P=fxPrep(s.src,s.faces,s.heals);rtSliders();rtDraw();rtFaceNote();
+ if(s.face==='off'){s.seg='off';return}
+ try{const pm=await fxPerson(L.im);if(rtState!==s)return;s.person=pm;s.seg=pm?'ok':'none'}catch(e){if(rtState!==s)return;s.seg='off'}
+ if(s.person){s.P=fxPrep(s.src,s.faces,s.heals,s.person);rtSliders();rtDraw()}
 }
+const rtPrep=s=>{s.P=fxPrep(s.src,s.faces,s.heals,s.person)};
 function rtFaceNote(){const s=rtState,el=$('#rtFace');if(!s||!el)return;
  el.textContent=s.face==='wait'?(FX.p?'얼굴을 찾는 중…':'얼굴 인식 준비 중… (처음 한 번은 조금 걸려요)'):s.face==='ok'?`얼굴 ${s.faces.length}명을 찾았어요 · 눈썹·눈·입술은 두고 피부만 보정해요`:s.face==='none'?'얼굴을 찾지 못해서 피부색만 보고 보정해요':'이 화면에서는 얼굴 인식을 쓸 수 없어서 피부색만 보고 보정해요';
- if(s.healMode)el.textContent='사진에서 지우고 싶은 잡티를 눌러 주세요';}
-function rtSliders(){const s=rtState;if(!s)return;$('#rtNote').textContent=s.note||'';$('#rtSl').innerHTML=RT_KEYS.filter(k=>!k[4]||s.face==='ok').map(([k,n,a,b])=>`<div class="sl"><label for="rt_${k}">${n}</label><input id="rt_${k}" type="range" min="${a}" max="${b}" step="1" value="${s.p[k]}" data-rk="${k}"><span class="num" id="rv_${k}">${s.p[k]}</span></div>`).join('');const u=$('[data-rtundo]');if(u)u.hidden=!s.heals.length;const hb=$('[data-rtheal]');if(hb){hb.setAttribute('aria-pressed',String(s.healMode));hb.textContent=s.healMode?'잡티 지우기 끝':'잡티 지우기'}}
+ if(s.healMode)el.textContent='지우고 싶은 잡티를 눌러 주세요 · 두 손가락으로 벌리면 확대돼요';}
+function rtSliders(){const s=rtState;if(!s)return;$('#rtNote').textContent=s.note||'';$('#rtSl').innerHTML=RT_KEYS.filter(k=>!k[4]||(k[4]===1?s.face==='ok':s.seg==='ok')).map(([k,n,a,b])=>`<div class="sl"><label for="rt_${k}">${n}</label><input id="rt_${k}" type="range" min="${a}" max="${b}" step="1" value="${s.p[k]}" data-rk="${k}"><span class="num" id="rv_${k}">${s.p[k]}</span></div>`).join('');const u=$('[data-rtundo]');if(u)u.hidden=!s.heals.length;const hb=$('[data-rtheal]');if(hb){hb.setAttribute('aria-pressed',String(s.healMode));hb.textContent=s.healMode?'잡티 지우기 끝':'잡티 지우기'}}
 let rtRaf=0;
 function rtDraw(orig){const s=rtState;if(!s)return;const x=s.c.getContext('2d');if(orig){x.putImageData(s.src,0,0);return}const out=x.createImageData(s.c.width,s.c.height);processImg(s.P,s.p,out);x.putImageData(out,0,0)}
 $('#modal').addEventListener('input',e=>{const r=e.target.closest('[data-rk]');if(!r||!rtState)return;rtState.p[r.dataset.rk]=+r.value;$('#rv_'+r.dataset.rk).textContent=r.value;cancelAnimationFrame(rtRaf);rtRaf=requestAnimationFrame(()=>rtDraw())});
@@ -1203,15 +1276,27 @@ $('#modal').addEventListener('pointerdown',e=>{if(e.target.closest('[data-rtorig
 for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,()=>{if(rtHold){rtHold=false;rtDraw()}});
 $('#modal').addEventListener('click',e=>{const s=rtState;if(!s)return;
  if(e.target.closest('[data-rtheal]')){s.healMode=!s.healMode;rtSliders();rtFaceNote();return}
- if(e.target.closest('[data-rtundo]')){s.heals.pop();s.P=fxPrep(s.src,s.faces,s.heals);rtSliders();rtDraw();return}
- if(s.healMode&&e.target===s.c){const R=s.c.getBoundingClientRect(),cw=s.c.width,ch=s.c.height,k=Math.min(R.width/cw,R.height/ch),ox=R.left+(R.width-cw*k)/2,oy=R.top+(R.height-ch*k)/2;
+ if(e.target.closest('[data-rtundo]')){s.heals.pop();rtPrep(s);rtSliders();rtDraw();return}
+ if(s.healMode&&e.target===s.c&&!s.moved){const R=s.c.getBoundingClientRect(),cw=s.c.width,ch=s.c.height,k=Math.min(R.width/cw,R.height/ch),ox=R.left+(R.width-cw*k)/2,oy=R.top+(R.height-ch*k)/2;
   const nx=(e.clientX-ox)/(cw*k),ny=(e.clientY-oy)/(ch*k);if(nx<0||ny<0||nx>1||ny>1)return;
   s.heals.push({x:nx,y:ny,r:s.face==='ok'&&s.P.M.fw?Math.max(.006,s.P.M.fw*.03):.012});if(s.heals.length>60)s.heals.shift();
-  s.P=fxPrep(s.src,s.faces,s.heals);rtSliders();rtDraw()}});
+  rtPrep(s);rtSliders();rtDraw()}});
+/* 미리보기 확대: 두 손가락으로 벌리기, 확대한 채 한 손가락으로 옮기기, 두 번 누르면 원래 크기 (PC는 마우스 휠) */
+const rtPtr=new Map();let rtPinch=null,rtTapT=0;
+function rtZoomApply(){const s=rtState;if(!s)return;const z=s.z,W=s.c.offsetWidth,H=s.c.offsetHeight;z.k=Math.max(1,Math.min(5,z.k));z.x=Math.min(0,Math.max(W-W*z.k,z.x));z.y=Math.min(0,Math.max(H-H*z.k,z.y));s.c.style.transformOrigin='0 0';s.c.style.transform=z.k>1?`translate(${z.x}px,${z.y}px) scale(${z.k})`:''}
+function rtZoomAt(k,px,py){const s=rtState,z=s.z,R=s.c.parentNode.getBoundingClientRect(),lx=px-R.left,ly=py-R.top,ix=(lx-z.x)/z.k,iy=(ly-z.y)/z.k;z.k=Math.max(1,Math.min(5,k));z.x=lx-ix*z.k;z.y=ly-iy*z.k;rtZoomApply()}
+$('#modal').addEventListener('pointerdown',e=>{const s=rtState;if(!s||e.target!==s.c)return;rtPtr.set(e.pointerId,{x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY});if(rtPtr.size===1)s.moved=false;if(rtPtr.size===2){const [a,b]=[...rtPtr.values()];rtPinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,k:s.z.k};s.moved=true}});
+$('#modal').addEventListener('pointermove',e=>{const s=rtState,p=rtPtr.get(e.pointerId);if(!s||!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+ if(Math.hypot(p.x-p.x0,p.y-p.y0)>8)s.moved=true;
+ if(rtPtr.size>=2&&rtPinch){const [a,b]=[...rtPtr.values()];rtZoomAt(rtPinch.k*Math.hypot(a.x-b.x,a.y-b.y)/rtPinch.d,(a.x+b.x)/2,(a.y+b.y)/2)}
+ else if(s.z.k>1&&s.moved){s.z.x+=dx;s.z.y+=dy;rtZoomApply()}});
+for(const ev of ['pointerup','pointercancel'])$('#modal').addEventListener(ev,e=>{const s=rtState;if(!rtPtr.delete(e.pointerId)||!s)return;if(rtPtr.size<2)rtPinch=null;
+ if(ev==='pointerup'&&!s.moved&&!s.healMode&&e.target===s.c){const t=Date.now();if(t-rtTapT<320){s.z={k:1,x:0,y:0};rtZoomApply();rtTapT=0}else rtTapT=t}});
+$('#modal').addEventListener('wheel',e=>{const s=rtState;if(!s||e.target!==s.c)return;e.preventDefault();rtZoomAt(s.z.k*(e.deltaY<0?1.2:1/1.2),e.clientX,e.clientY)},{passive:false});
 async function rtAI(){
  const s=rtState;if(!s||!ai)return;$('#rtNote').textContent='AI가 사진을 보고 있어요…';
  try{const b=await new Promise(r=>{const c=toCanvas(s.im,1024);c.toBlob(x=>{if(x){x._w=c.width;x._h=c.height}r(x)},'image/jpeg',.82)});
-  const v=await callAI(RTPROMPT,b,{json:true});if(rtState!==s)return;s.p=clampP(v);s.note=v.note?String(v.note).slice(0,80):'AI가 추천한 값이에요';rtSliders();rtDraw();
+  const v=await callAI(RTPROMPT,b,{json:true});if(rtState!==s)return;{const a=clampP(v);for(const k of RT_AI)s.p[k]=a[k]}s.note=v.note?String(v.note).slice(0,80):'AI가 추천한 값이에요';rtSliders();rtDraw();
  }catch(e){if(rtState===s)$('#rtNote').textContent='AI 추천을 받지 못했어요. 직접 조절해 주세요'}
 }
 async function rtSave(){
@@ -1220,7 +1305,7 @@ async function rtSave(){
  /* 아이폰은 큰 캔버스에서 메모리가 모자라면 빈 결과를 줘요: 크기를 줄여 다시 해보고, 그래도 안 되면 원본은 그대로 둬요 */
  let blob=null;
  for(const mx of [2400,1600]){try{const full=toCanvas(s.im,mx),fx=full.getContext('2d',{willReadFrequently:true}),src=fx.getImageData(0,0,full.width,full.height),out=fx.createImageData(full.width,full.height);
-  processImg(fxPrep(src,s.faces,s.heals),s.p,out);fx.putImageData(out,0,0);blob=await new Promise(r=>full.toBlob(r,'image/jpeg',.92));full.width=full.height=0}catch(e){blob=null}if(blob)break}
+  processImg(fxPrep(src,s.faces,s.heals,s.person),s.p,out);fx.putImageData(out,0,0);blob=await new Promise(r=>full.toBlob(r,'image/jpeg',.92));full.width=full.height=0}catch(e){blob=null}if(blob)break}
  if(!blob){if(btn){btn.disabled=false;btn.textContent='보정 저장'}toast('사진이 커서 보정을 저장하지 못했어요. 원본은 그대로예요');return}
  if(rtState!==s)return;
  const it=S.items.find(i=>i.id===s.it.id)||s.it;
@@ -1525,7 +1610,7 @@ $('#modal').onclick=e=>{
  if(e.target===$('#modal')||e.target.closest('[data-close]')){closeModal();return}
  if(e.target.closest('[data-rtsave]')){rtSave();return}
  if(e.target.closest('[data-rtai]')){rtAI();return}
- if(e.target.closest('[data-rtzero]')&&rtState){const s=rtState;s.p=clampP({});s.note='';if(s.heals.length){s.heals=[];s.P=fxPrep(s.src,s.faces,s.heals)}rtSliders();rtDraw();return}
+ if(e.target.closest('[data-rtzero]')&&rtState){const s=rtState;s.p=clampP({});s.note='';if(s.heals.length){s.heals=[];rtPrep(s)}rtSliders();rtDraw();return}
  if(e.target.closest('[data-spcopy]')&&splitSt){const {r,total}=splitCalc(),d=splitSt.it.data;copyText(`[${d.store||splitSt.it.label}] 총 ${won(total)}\n`+splitSt.names.map((n,j)=>`${n}: ${won(r[j])}`).join('\n'),'정산 내용을 복사했어요');return}
  if(!e.target.closest('[data-save]')||!editing)return;
  const it=editing,cat=$('#f_cat').value,d=cat===it.cat?Object.assign({},it.data):{};
