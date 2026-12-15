@@ -526,6 +526,8 @@ function cleanLoc(g){return okLoc(g)?{lat:Math.round(+g.lat*1e5)/1e5,lng:Math.ro
 /* AI·계정·백업에서 온 값의 모양을 맞춰서, 이상한 값 하나로 화면 전체가 멈추지 않게 해요 */
 const toNum=v=>{if(v==null)return null;if(typeof v==='number')return Number.isFinite(v)?v:null;const m=String(v).match(/-?\d[\d,]*(?:\.\d+)?/);if(!m)return null;const n=+m[0].replace(/,/g,'');return Number.isFinite(n)?n:null};
 const toDay=v=>{if(v==null||v==='')return null;const w=parseWhen(v);if(w)return w.y+'-'+pad(w.mo)+'-'+pad(w.d);const s2=String(v).trim().match(/^(\d{2})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})\.?$/);return s2?'20'+s2[1]+'-'+pad(+s2[2])+'-'+pad(+s2[3]):null};
+/* 연도 없는 날짜(12/20, 12월 20일)는 다가오는 날짜로: 한 달 넘게 지난 날이면 내년으로 봐요 */
+const futDay=v=>{const a=toDay(v);if(a||v==null)return a;const m=String(v).match(/(?:^|[^\d])(\d{1,2})\s*(?:[./-]|월)\s*(\d{1,2})\s*일?(?!\d)/);if(!m||+m[1]<1||+m[1]>12||+m[2]<1||+m[2]>31)return null;const t=new Date(now());let y=t.getFullYear();if(new Date(y,+m[1]-1,+m[2])<t-30*DAY)y++;return y+'-'+pad(+m[1])+'-'+pad(+m[2])};
 const toStr=v=>v==null?null:typeof v==='string'?v:typeof v==='object'?null:String(v);
 function normData(k,d){
  if(!d||typeof d!=='object'||Array.isArray(d))d={};
@@ -533,8 +535,8 @@ function normData(k,d){
  if(k==='receipt'&&'warranty' in d)d.warranty=typeof d.warranty==='string'&&d.warranty.trim()?d.warranty.trim().slice(0,40):null;
  if(k==='receipt'){d.items=arr(d.items).map(x=>({name:String(x.name??''),price:toNum(x.price)||0}));d.total=toNum(d.total);if(d.date!=null)d.date=toDay(d.date);for(const f of ['store','category','memo'])if(f in d)d[f]=toStr(d[f])}
  if(k==='food'){d.items=arr(d.items).map(x=>({name:String(x.name??''),kcal:toNum(x.kcal)}));for(const f of ['kcal','carb','protein','fat'])if(f in d)d[f]=toNum(d[f]);if(d.kcal==null){const ks=d.items.map(x=>x.kcal).filter(Number.isFinite);if(ks.length)d.kcal=ks.reduce((a,b)=>a+b,0)}}
- if(k==='coupon'){if(d.expires!=null)d.expires=toDay(d.expires);for(const f of ['title','code'])if(f in d)d[f]=toStr(d[f])}
- if(k==='due'){if(d.date!=null)d.date=toDay(d.date);d.kind=DUEK.includes(d.kind)?d.kind:'기타';for(const f of ['title','memo'])if(f in d)d[f]=toStr(d[f]);if('times' in d){const ts=(Array.isArray(d.times)?d.times:String(d.times??'').split(/[,，/·]+/)).map(x=>{const m=String(x??'').match(/(\d{1,2})\s*(?:[:시]\s*(\d{1,2})?)?/);if(!m||+m[1]>23||+(m[2]||0)>59)return null;const h=+m[1]+(/오후|저녁|밤/.test(String(x))&&+m[1]<12?12:0);return pad(h)+':'+pad(+(m[2]||0))}).filter(Boolean);d.times=[...new Set(ts)].sort().slice(0,6);if(!d.times.length)delete d.times}}
+ if(k==='coupon'){if(d.expires!=null)d.expires=futDay(d.expires);for(const f of ['title','code'])if(f in d)d[f]=toStr(d[f])}
+ if(k==='due'){if(d.date!=null)d.date=futDay(d.date);d.kind=DUEK.includes(d.kind)?d.kind:'기타';for(const f of ['title','memo'])if(f in d)d[f]=toStr(d[f]);if('times' in d){const ts=(Array.isArray(d.times)?d.times:String(d.times??'').split(/[,，/·]+/)).map(x=>{const W={아침:'08:00',점심:'13:00',저녁:'19:00',취침:'22:00',자기:'22:00',잠:'22:00'};const m=String(x??'').match(/(\d{1,2})\s*(?:[:시]\s*(\d{1,2})?)?/);if(!m){const w=Object.keys(W).find(k=>String(x??'').includes(k));return w?W[w]:null}if(+m[1]>23||+(m[2]||0)>59)return null;const h=+m[1]+(/오후|저녁|밤/.test(String(x))&&+m[1]<12?12:0);return pad(h)+':'+pad(+(m[2]||0))}).filter(Boolean);d.times=[...new Set(ts)].sort().slice(0,6);if(!d.times.length)delete d.times}}
  if(k==='event')for(const f of ['title','start','end','location','memo'])if(f in d)d[f]=toStr(d[f]);
  if(k==='species'&&'others' in d)d.others=(Array.isArray(d.others)?d.others:[]).filter(x=>typeof x==='string');
  if(k==='species'&&'meets' in d){d.meets=arr(d.meets).filter(x=>Number.isFinite(+x.t)).map(x=>okLoc(x.loc)?{t:+x.t,loc:cleanLoc(x.loc)}:{t:+x.t});if(!d.meets.length)delete d.meets}
@@ -557,7 +559,7 @@ const offRule=it=>it.cat==='receipt'?'사진 정리됨 · 가계부 기록은 �
 S.items=S.items.filter(i=>i&&typeof i==='object'&&i.id).map(fixItem);
 /* 예전 버전에서 사진 기한이 지나 휴지통에 간 영수증·명함은 기록으로 되살려요 */
 function migrateKeep(i){if(KEEP_DATA.includes(i.cat)&&i.status==='trash'&&!i.pinned&&!i.upd&&i.expires&&i.trashed>=i.expires){i.status='active';i.photoOff=i.trashed;delete i.trashed;i.expires=null;i.rule=offRule(i);return true}return false}
-{let ch=0;for(const i of S.items)if(migrateKeep(i)){i._local=true;ch++}if(ch)saveLocal()}
+{let ch=0;for(const i of S.items){if(migrateKeep(i)){i._local=true;ch++}if(i.cat==='due'&&i.expires&&i.status==='active'){applyRule(i);i._local=true;ch++}}if(ch)saveLocal()}
 const GO={due:'due',food:'diet',receipt:'ledger',parking:'temp',card:'contacts',coupon:'temp',event:'temp',place:'places',species:'dex',document:'notes',memory:'gallery',temp:'temp',translate:'notes',ask:'notes'};
 let tab='temp',cur=null,ai=null,dl=null,tts=null,dict=null,mode='ai';
 
@@ -568,7 +570,7 @@ function applyRule(it){
  if(it.cat==='temp'){const n=Math.min(365,Math.max(1,+it.data.days||7));it.data.days=n;it.expires=t+n*DAY;it.rule='임시 사진 · '+n+'일 보관'}
  if(it.cat==='event'){const w=parseWhen(it.data.end)||parseWhen(it.data.start);it.expires=w?new Date(w.y,w.mo-1,w.d+1,23,59).getTime():t+30*DAY;it.rule=w?'일정이 끝나면 정리':'날짜 미확인 · 30일 뒤 정리'}
  if(it.cat==='card'){it.expires=t+DAY;it.rule='연락처 저장 완료 · 1일 뒤 정리'}
- if(it.cat==='due'){const e=it.data.date?new Date(it.data.date+'T23:59:59').getTime():NaN;if(!isNaN(e)&&it.data.kind!=='보증기간'){it.expires=e+7*DAY+1;it.rule='기한 지나고 7일 뒤 정리'}}
+ if(it.cat==='due'){const e=it.data.date?new Date(it.data.date+'T23:59:59').getTime():NaN;if(!isNaN(e)&&it.data.kind!=='보증기간')it.rule='기한 지나고 7일 뒤 정리'}
  if(it.cat==='coupon'){const e=it.data.expires?new Date(it.data.expires+'T23:59:59').getTime():NaN;it.expires=(isNaN(e)?t+30*DAY:e)+1;it.rule=isNaN(e)?'기한 미확인 · 30일 뒤 정리':'유효기간이 지나면 정리'}
 }
 
@@ -845,7 +847,7 @@ $('#sheet').onclick=e=>{
  if(b.hasAttribute('data-dupskip')){resetVF();toast('가계부에 두 번 들어가지 않게 건너뛰었어요');return}
  if(b.hasAttribute('data-dupok')){cur.dupOk=true;accept('receipt');return}
  if(b.hasAttribute('data-yes')&&cur.ai&&cur.ai.category==='receipt'&&!cur.dupOk){const d=rcptDup(cur.ai.receipt);if(d){dupSheet(d);return}}
- if(b.hasAttribute('data-yes')){const it=accept(cur.ai.category);if(b.hasAttribute('data-dl'))saveToPhone(it);if(it.cat==='event'){if(dl&&parseWhen(it.data.start))evIcs(it);else if(!parseWhen(it.data.start))toast('날짜를 못 읽었어요. 수정에서 날짜를 넣어주세요')}}
+ if(b.hasAttribute('data-yes')){const it=accept(cur.ai.category);if(it.cat==='due'&&!it.data.date)setTimeout(()=>toast('날짜를 못 읽었어요. 기한 탭에서 수정을 눌러 날짜를 넣으면 알려드려요'),1800);if(b.hasAttribute('data-dl'))saveToPhone(it);if(it.cat==='event'){if(dl&&parseWhen(it.data.start))evIcs(it);else if(!parseWhen(it.data.start))toast('날짜를 못 읽었어요. 수정에서 날짜를 넣어주세요')}}
 };
 function makeItem(k,v,thumb,file){
  const it={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),cat:k,thumb,label:String(v.label||CAT[k].name).slice(0,40),data:normData(k,Object.assign({},v[k]||{})),created:now(),status:'active',pinned:false,expires:null,rule:''};
@@ -1391,7 +1393,7 @@ async function rtSave(){
  if(rtState!==s)return;
  const it=S.items.find(i=>i.id===s.it.id)||s.it;
  try{if(!(await imgBlob(it.id+'_o'))){const o=await imgBlob(it.id);if(o)await putImg(it.id+'_o',o)}
-  const th=await shrink(blob,200,true,.7);await putImg(it.id,blob);it.thumb=th;it.data=Object.assign({},it.data,{retouched:true,retouch:s.p})}
+  const th=await shrink(blob,200,true,.7);await putImg(it.id,blob);it.thumb=th;const nd=Object.assign({},it.data,{retouched:true,retouch:s.p});delete nd.scanned;delete nd.scan;it.data=nd}
  catch(e){if(btn){btn.disabled=false;btn.textContent='보정 저장'}toast('보정을 저장하지 못했어요. 원본은 그대로예요');return}
  closeModal();persist(it);render();toast('보정했어요. "원본으로"를 누르면 되돌릴 수 있어요');
 }
@@ -1524,7 +1526,7 @@ async function scSave(){
  if(!r){if(btn){btn.disabled=false;btn.textContent='스캔 저장'}toast('사진이 커서 스캔을 저장하지 못했어요. 원본은 그대로예요');return}
  const it=S.items.find(i=>i.id===s.it.id)||s.it;
  try{if(!(await imgBlob(it.id+'_o'))){const o=await imgBlob(it.id);if(o)await putImg(it.id+'_o',o)}
-  it.thumb=await shrink(r.blob,200,true,.7);await putImg(it.id,r.blob);it.data=Object.assign({},it.data,{scanned:true,scan:{q:s.q.map(p=>p.map(v=>Math.round(v*1e4)/1e4)),mode:s.mode}})}
+  it.thumb=await shrink(r.blob,200,true,.7);await putImg(it.id,r.blob);it.data=Object.assign({},it.data,{retouched:undefined,retouch:undefined,scanned:true,scan:{q:s.q.map(p=>p.map(v=>Math.round(v*1e4)/1e4)),mode:s.mode}})}
  catch(e){if(btn){btn.disabled=false;btn.textContent='스캔 저장'}toast('스캔을 저장하지 못했어요. 원본은 그대로예요');return}
  closeModal();persist(it);render();toast('반듯하게 펴서 저장했어요'+(dl?' · 메모 탭에서 PDF로 묶을 수 있어요':''));
 }
@@ -1801,13 +1803,14 @@ function tick(){
   if(it.status==='active'&&it.expires&&!it.pinned&&it.expires<=t){if(KEEP_DATA.includes(it.cat)){it.photoOff=t;it.expires=null;it.rule=offRule(it)}else{it.status='trash';it.trashed=t}persist(it);moved++;mv.push(it)}
   else if(it.photoOff&&!it.photoGone&&it.photoOff+30*DAY<=t){it.photoGone=true;delImg(it.id);delImg(it.id+'_o');persist(it)}
   else if(it.status==='trash'&&it.trashed+30*DAY<=t)removeItem(it);
+  else if(it.status==='active'&&it.cat==='due'&&!it.pinned&&it.data.kind!=='보증기간'&&(dueLeft(it)??0)<-7){it.status='trash';it.trashed=t;persist(it);moved++;mv.push(it)}
   else if(it.status==='active'&&it.cat==='coupon'&&it.data.expires&&it.expires-t<=2*DAY&&it.expires>t&&it.warned!==ymd(t)&&!warned.has(it.id)){warned.add(it.id);it.warned=ymd(t);persist(it);cw.push(`${it.label} ${it.data.expires===ymd(t)?'오늘':'내일'}까지`)}
  }
- for(const it of S.items){if(it.status!=='active'||it.cat!=='due'||!it.data.date||it.warned===ymd(t))continue;const n=dueLeft(it);if(n==null||n<0)continue;
-  if(it.data.kind==='보증기간'?[30,7,1,0].includes(n):n<=1){it.warned=ymd(t);persist(it);dw.push(`${it.data.title||it.label} ${n===0?'오늘':n===1?'내일':n+'일 뒤'}${it.data.kind==='약'?' 복용 끝':it.data.kind==='보증기간'?' 보증 끝':'까지'}`)}}
+ for(const it of S.items){if(it.status!=='active'||it.cat!=='due'||!it.data.date)continue;const n=dueLeft(it);if(n==null||n<0)continue;
+  const lv=(it.data.kind==='보증기간'?[0,1,7,30]:[0,1]).find(L=>n<=L);if(lv!=null&&lv<(it.warnLvl??999)){it.warnLvl=lv;persist(it);dw.push(`${it.data.title||it.label} ${n===0?'오늘':n===1?'내일':n+'일 뒤'}${it.data.kind==='약'?' 복용 끝':it.data.kind==='보증기간'?' 보증 끝':'까지'}`)}}
  const cwT=[cw.length?`쿠폰 유효기간: ${cw.slice(0,2).join(', ')}${cw.length>2?` 외 ${cw.length-2}개`:''}`:'',dw.length?`기한: ${dw.slice(0,2).join(', ')}${dw.length>2?` 외 ${dw.length-2}개`:''}`:''].filter(Boolean).join(' · ');
  if(cwT&&!moved)toast(cwT);
- if(moved)toast(`목적이 끝난 사진 ${moved}장을 정리했어요${cwT?' · '+cwT:''}`,()=>{const n=now();for(const it of mv){if(it.photoOff&&!it.photoGone&&it.status==='active'){delete it.photoOff;applyRule(it);it.expires=n+DAY;persist(it);continue}if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
+ if(moved)toast(`목적이 끝난 사진 ${moved}장을 정리했어요${cwT?' · '+cwT:''}`,()=>{const n=now();for(const it of mv){if(it.cat==='due'&&it.status==='trash'){it.status='active';delete it.trashed;it.pinned=true;persist(it);continue}if(it.photoOff&&!it.photoGone&&it.status==='active'){delete it.photoOff;applyRule(it);it.expires=n+DAY;persist(it);continue}if(it.status!=='trash')continue;it.status='active';delete it.trashed;const ne=n+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast('되돌렸어요 · 하루 더 보관해요')});
  return moved;
 }
 
@@ -1824,7 +1827,7 @@ const act=it=>it.status==='active';
 function life(it){
  if(it.status==='trash')return `<div class="life">휴지통 · ${Math.max(0,Math.ceil((it.trashed+30*DAY-now())/DAY))}일 뒤 완전 삭제</div>`;
  if(it.photoOff)return `<div class="life keep">${esc(it.rule||offRule(it))}</div>`;
- if(!it.expires)return `<div class="life keep">계속 보관</div>`;
+ if(!it.expires)return `<div class="life keep">${it.cat==='due'&&it.rule&&!it.pinned?esc(it.rule):'계속 보관'}</div>`;
  if(it.pinned)return `<div class="life keep">고정됨 · 자동 정리 안 함</div>`;
  const dd=t=>{const x=new Date(t);return Date.UTC(x.getFullYear(),x.getMonth(),x.getDate())},d=Math.max(1,Math.round((dd(it.expires-1)-dd(now()))/DAY));
  const ms=it.expires-now(),h=Math.ceil(ms/36e5);
@@ -1870,7 +1873,7 @@ function body(i){
  if(i.cat==='event'){const w=parseWhen(d.start);let dd='';if(w){const n=Math.round((new Date(w.y,w.mo-1,w.d)-new Date(new Date(now()).toDateString()))/DAY);dd=n>0?'D-'+n:n===0?'오늘':''}return `<div class="kv"><b>${esc(whenText(d)||'날짜 미확인')}</b>${dd?`<span class="dday">${dd}</span>`:''}</div>${d.location?`<div class="kv"><span>${esc(d.location)}</span></div>`:''}${d.memo?`<div class="items">${esc(d.memo)}</div>`:''}`}
  if(i.cat==='species')return `<div class="kv"><b>${esc(d.name||i.label)}</b> <span>${esc(d.group||'')}</span></div>${d.sci?`<div class="kv"><span style="font-style:italic">${esc(d.sci)}</span></div>`:''}${d.info?`<div class="kv">${esc(clip(d.info,160))}</div>`:''}${Array.isArray(d.others)&&d.others.length?`<div class="items">비슷한 후보: ${esc(d.others.join(', '))}</div>`:''}${d.memo?`<div class="items">${esc(d.memo)}</div>`:''}${meetLine(i)}`;
  if(i.cat==='place'){const r=Math.max(0,Math.min(5,+d.rating||0));return `<div class="kv"><b>${esc(d.name||i.label)}</b> <span>${esc(d.kind||'')}</span>${r?` <span class="stars" aria-label="별점 ${r}점">${'★'.repeat(r)}${'☆'.repeat(5-r)}</span>`:''}</div>${d.address?`<div class="kv"><span>${esc(d.address)}</span></div>`:''}${d.memo?`<div class="kv">${esc(d.memo)}</div>`:''}${d.lat!=null?'<div class="items">사진 위치 정보로 찾은 곳</div>':''}`}
- if(i.cat==='due'){const n=dueLeft(i);return `<div class="kv"><b>${esc(d.date?d.date+(d.kind==='약'?' 까지 복용':'까지'):'날짜 미확인')}</b>${n==null?'':`<span class="dday${n<0?' over':n>7?' far':''}">${n>0?'D-'+n:n===0?'오늘':-n+'일 지남'}</span>`} <span>${esc(d.kind||'기타')}</span></div>${d.title&&d.title!==i.label?`<div class="kv">${esc(d.title)}</div>`:''}${Array.isArray(d.times)&&d.times.length?`<div class="kv num"><span>복용</span> ${esc(d.times.join(' · '))}</div>`:''}${d.memo?`<div class="items">${esc(d.memo)}</div>`:''}`}
+ if(i.cat==='due'){const n=dueLeft(i);return `<div class="kv"><b>${esc(d.date?d.date+(d.kind==='약'?' 까지 복용':'까지'):'날짜 미확인')}</b>${n==null?'':`<span class="dday${n<0?' over':n>7?' far':''}">${n>0?'D-'+n:n===0?'오늘':-n+'일 지남'}</span>`} <span>${esc(d.kind||'기타')}</span></div>${d.title&&d.title!==i.label?`<div class="kv">${esc(d.title)}</div>`:''}${Array.isArray(d.times)&&d.times.length?`<div class="kv num"><span>복용</span> ${esc(d.times.join(' · '))}</div>`:''}${d.memo?`<div class="items">${esc(d.memo)}</div>`:''}${d.date?'':'<div class="items">수정에서 날짜를 넣으면 다가올 때 알려드려요</div>'}`}
  if(i.cat==='temp')return d.memo?`<div class="kv">${esc(d.memo)}</div>`:'';
  if(i.cat==='document')return `<div class="kv" style="white-space:pre-wrap">${esc(d.text||'')}</div>`;
  if(i.cat==='translate')return `<div class="kv" style="white-space:pre-wrap">${esc(clip(d.translated,300))}</div><div class="items">${esc(d.lang||'')}${d.target?' → '+esc(d.target):''}</div>`;
@@ -2042,7 +2045,7 @@ $('#modal').onclick=e=>{
  const {cat:oldCat,exp:oldExp,rule:oldRule,data:oldD={}}=editOld||{};
  applyRule(it);
  /* 날짜가 기한을 정하는 종류(일정·쿠폰·임시)가 아니면, 고치기만 했을 때 '하루 더'·사진 정리 상태를 그대로 둬요 */
- if(cat==='due')it.data=normData('due',d);
+ if(cat==='due'){it.data=normData('due',d);if(it.data.date!==oldD.date||it.data.kind!==oldD.kind)delete it.warnLvl}
  const sameDate=cat==='due'?(it.data.date==oldD.date&&it.data.kind==oldD.kind):cat==='coupon'?d.expires==oldD.expires:cat==='event'?(d.start==oldD.start&&d.end==oldD.end):cat!=='temp';
  if(!wasNew&&oldCat===cat&&sameDate){it.expires=oldExp;it.rule=oldRule}
  if(it.photoOff&&oldCat===cat){it.expires=null;it.rule=offRule(it)}else if(oldCat!==cat)delete it.photoOff;
@@ -2102,7 +2105,7 @@ function warrFrom(r,thumb,file,srcId){
  render();toast(`보증기간 알림을 만들었어요 · ${date}까지. 끝나기 한 달 전에 알려드려요`);return it;
 }
 function dueEvents(it){
- const d=it.data||{},x=v=>String(v||'').replace(/[\;,]/g,m=>'\\'+m).replace(/\r?\n/g,'\\n'),st=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
+ const d=it.data||{},x=v=>String(v||'').replace(/[\\;,]/g,m=>'\\'+m).replace(/\r?\n/g,'\\n'),st=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date||''))return [];const D=d.date.replace(/-/g,''),t=x(d.title||it.label);
  if(d.kind==='약'&&Array.isArray(d.times)&&d.times.length){
   const s0=ymd(Math.min(it.created,new Date(d.date+'T00:00').getTime())).replace(/-/g,'');
