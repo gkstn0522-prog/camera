@@ -2241,14 +2241,26 @@ async function c1Live(){
 function c1Stop(){if(c1Stream){c1Stream.getTracks().forEach(t=>t.stop());c1Stream=null}const v=$('#c1v');v.srcObject=null;v.hidden=true;$('#cam1').classList.remove('live')}
 function openCam1(){
  if(c1Open())return;$('#cam1').hidden=false;$('#c1pv').hidden=!!CFG().privacyOK;drawModes();
- try{history.pushState({cam1:1},'');c1Pushed=true}catch(e){c1Pushed=false}
  c1Live();
 }
 function closeCam1(fromPop){
  if(!c1Open())return;c1Stop();$('#cam1').hidden=true;
- if(!fromPop&&c1Pushed){c1Pushed=false;try{history.back()}catch(e){}}else c1Pushed=false;
 }
-addEventListener('popstate',()=>{if(c1Open())closeCam1(true)});
+/* 폰 뒤로가기: 열린 화면(창 → 사진 보기 → 카메라 → 제안)을 위에서부터 하나씩 닫아요.
+   화면이 열릴 때마다 방문 기록을 하나 쌓고, 버튼으로 닫으면 그 기록을 거둬요 */
+const BK={depth:0,ignore:0};
+const bkLayers=()=>{const L=[];if($('#modal').classList.contains('on'))L.push('modal');if($('#viewer').classList.contains('on'))L.push('viewer');if(c1Open())L.push('cam1');if($('#sheet').classList.contains('on'))L.push('sheet');return L};
+function bkSync(){const want=bkLayers().length;
+ while(BK.depth<want){try{history.pushState({bk:1},'')}catch(e){break}BK.depth++}
+ if(BK.depth>want){const n=BK.depth-want;BK.depth=want;BK.ignore+=n;try{history.go(-n)}catch(e){BK.ignore-=n}}}
+let bkQ=false;new MutationObserver(()=>{if(bkQ)return;bkQ=true;setTimeout(()=>{bkQ=false;bkSync()},0)}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','hidden'],childList:false});
+addEventListener('popstate',()=>{
+ if(BK.ignore>0){BK.ignore--;return}
+ if(BK.depth>0)BK.depth--;const top=bkLayers()[0];if(!top)return;
+ if(top==='modal')closeModal();else if(top==='viewer')$('#vClose').click();else if(top==='cam1')closeCam1(true);
+ else if(top==='sheet'){if(batching)batchStop=true;else if(!$('#vf').classList.contains('busy')||cur)resetVF()}
+});
+if(history.state&&history.state.bk)try{history.replaceState(null,'')}catch(e){}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)c1Stop();else if(c1Open())c1Live()});
 $('#c1back').onclick=()=>{closeCam1();go(false)};
 $('#c1modes').onclick=e=>{const b=e.target.closest('[data-c1mode]');if(!b)return;mode=b.dataset.c1mode;resetVF();drawModes()};
