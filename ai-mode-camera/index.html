@@ -246,6 +246,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .sc .scm{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0}
 .sc .scm button{min-height:38px;padding:0 14px;border-radius:99px;font-size:14px}
 .sc .scm button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.scam{background:#5a3a0a;color:#fff3dd;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.45}.scam.hi{background:#7a1d14}.scam b{display:block;font-size:15px;margin-bottom:2px}.scam .what{color:#ffd9b0;margin-top:4px}
 .cl .note,.co .note{font-size:13px;color:var(--mute);margin:4px 0}
 .cl h4{margin:14px 0 4px;font-size:15px}
 .cl .clgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin:6px 0}
@@ -261,6 +262,12 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
 .rt canvas{width:100%;height:auto;max-height:46vh;object-fit:contain;border-radius:12px;background:#111;display:block;touch-action:none}
 .rt .sl{display:grid;grid-template-columns:5.5em minmax(0,1fr) 2.6em;gap:8px;align-items:center;font-size:14px;margin-top:6px}
 .rt input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.rt .rtc{display:flex;gap:6px;overflow-x:auto;align-items:center;margin:8px 0 2px;padding-bottom:2px;scrollbar-width:none}
+.rt .rtc span{font-size:13px;color:var(--mute);flex:none;min-width:2.6em}
+.rt .rtc button{flex:none;min-height:36px;padding:0 12px;border-radius:99px;font-size:14px}
+.rt .rtc button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+#rtWarn{color:var(--warn)}
+.askrec{width:100%;margin:4px 0 10px;min-height:46px;border-radius:12px;background:var(--card);border:1px dashed var(--acc);color:var(--ink);font-weight:600}
 .rt .note{font-size:13px;color:var(--mute);margin:8px 0 2px;min-height:1.2em}
 #mbox h3[tabindex]:focus{outline:none}
 .btns.wrap{flex-wrap:wrap}
@@ -317,7 +324,7 @@ button:focus-visible,label.btn:focus-within,input:focus-visible{outline:3px soli
   <div class="notice" id="privacy" role="note" hidden><b>사진은 AI 분석을 위해 Claude로 전송돼요.</b> 명함·영수증처럼 개인정보가 담긴 사진은 주의해 주세요. 위치 정보는 '내 장소' 저장과, 설정에서 켰을 때 찍은 곳 기록에만 써요. 설정에서 끌 수 있어요.
     <div class="r"><button type="button" class="p" id="pvOk">확인</button><button type="button" id="pvGps">위치 정보 끄기</button></div></div>
   <p class="sync" id="sync">저장 위치 확인 중…</p>
-  <input class="search" id="q" type="search" placeholder="기록 검색 (가게, 이름, 주차 번호…)" aria-label="기록 검색">
+  <input class="search" id="q" type="search" placeholder="기록 검색 · 질문도 돼요 (지난달 외식비?)" aria-label="기록 검색">
   <div class="tabs" role="tablist" id="tabs"></div>
   <div id="panel" style="margin-top:12px"></div>
   <details class="tools">
@@ -621,8 +628,9 @@ JSON 하나만 답해. 해당 category의 필드만 채우고 모르는 값은 n
 "coupon":{"title":"","expires":"YYYY-MM-DD","code":"바코드 아래 숫자나 쿠폰 번호(보이면)"},
 "event":{"title":"일정 이름(예: 김철수♥이영희 결혼식)","start":"YYYY-MM-DD HH:MM (시간이 없으면 YYYY-MM-DD)","end":"같은 형식 또는 null","location":"장소 이름과 주소","memo":"꼭 필요한 짧은 메모(층·홀 이름 등)"},
 "document":{"text":"핵심 내용 2~3줄 한국어 요약"},
-"extract":[{"type":"계좌번호|전화번호|주소|이메일|웹주소|금액|날짜·시간|주문·송장·인증번호|기타","label":"짧은 설명(예: 국민은행 홍길동)","value":"복사할 값을 사진에 보이는 그대로"}],
-"product":{"name":"제조사와 제품 이름","model":"모델명(보이면)"},
+"extract":[{"type":"계좌번호|전화번호|주소|이메일|웹주소|금액|날짜·시간|송장번호|주문·인증번호|기타","label":"짧은 설명(예: 국민은행 홍길동, 송장번호면 택배사 이름)","value":"복사할 값을 사진에 보이는 그대로"}],
+"product":{"name":"제조사와 제품 이름","model":"모델명(보이면)","manual":true},
+"scam":{"risk":"없음|주의|높음","why":"근거 한두 가지","todo":"할 일 한 줄"},
 "species":{"group":"꽃|나무|풀|동물|새|곤충|물고기|버섯|기타","name":"가장 가능성 높은 종·품종 이름(한국어)","sci":"학명(알면)","confidence":0.0,"others":["비슷한 다른 후보 최대 2개"],"info":"구별 특징과 간단한 정보 1~2문장"},
 "place":{"name":"가게·장소 이름","address":"주소(보이면)","kind":"맛집|카페|술집|여행지|쇼핑|기타"},
 "foreign":false,"people":false,
@@ -631,7 +639,8 @@ due: 유통기한·소비기한은 kind "유통기한"(date는 그 날짜). 약 
 event: 연도가 안 보이면 오늘 이후 가장 가까운 날짜로. 오후 1시는 13:00처럼 24시간으로.
 species: 사진의 주인공이 꽃·나무·풀·동물·새·곤충·물고기·버섯 같은 생물이면 채우고, 아니면 null. 개·고양이는 품종까지(섞여 보이면 '믹스'라고). 확실하지 않으면 confidence를 낮게 주고 others에 후보를 넣어. 버섯·야생 열매·풀은 먹을 수 있는지 판단하지 말고 info 끝에 '먹지 마세요'를 붙여. 사람은 species에 넣지 마.
 place: 간판·메뉴판·영수증·포장지·컵 로고·유명한 장소 모습으로 어느 가게나 장소인지 알 수 있을 때만 채우고, 짐작뿐이면 null.
-product: 사진의 주인공이 전자제품·가전·기계·도구처럼 사용법이 있는 물건이면 채우고, 아니면 null.
+product: 사진의 주인공이 살 수 있는 상품(전자제품·가전·화장품·옷·신발·가방·가구·책·포장 식품·와인 등)이면 채우고, 아니면 null. manual은 사용설명서가 의미 있는 기기·도구면 true, 아니면 false.
+scam: 문자·메신저·이메일·고지서·안내문 화면처럼 돈, 링크 누르기, 앱 설치, 개인정보·인증번호를 요구하는 글일 때만 채워. 택배 주소 확인, 가족 사칭, 정부·은행·검찰 사칭, 단축 주소, 급한 송금 요구 같은 흔한 사기 수법이면 risk를 '주의'나 '높음'으로. 평범한 글이거나 해당 없으면 null.
 extract: category와 상관없이 사진 속에서 사람이 복사해서 쓸 만한 정보(계좌번호, 전화번호, 주소, 이메일, 웹주소, 금액, 송장·주문·인증번호 등)를 최대 6개. 없으면 빈 배열. 값은 고치지 말고 보이는 그대로.
 foreign: 사진의 주된 글자가 한국어가 아닌 외국어(메뉴판·표지판·안내문 등)면 true.
 people: memory 사진에서 사람이 주인공이면 true.
@@ -806,10 +815,10 @@ function suggest(v){
   :k==='document'?`<button type="button" class="yes" data-yes>${CAT[k].yes}</button><button type="button" data-scan>문서 스캔</button>`
   :`<button type="button" class="yes" data-yes>${k==='temp'?((v.temp&&+v.temp.days)||CFG().tempDays)+'일만 보관':CAT[k].yes}</button>`;
  const guess=k==='memory'?esc(ro(String(v.label||'일반 사진').trim()))+' 추정돼요':CAT[k].ask;
- sheet(`<div class="what">${k==='memory'?(pp?'인물 사진':'일반 사진'):esc(v.label||CAT[k].name)+' 인식'}${low?' (확신 낮음)':''}</div>
+ sheet(`${scamBox(v)}<div class="what">${k==='memory'?(pp?'인물 사진':'일반 사진'):esc(v.label||CAT[k].name)+' 인식'}${low?' (확신 낮음)':''}</div>
  <div class="ask">${guess}</div>${det?`<div class="what" style="margin:-4px 0 10px">${det}</div>`:''}${k==='parking'?'<input class="memo" id="pmemo" type="text" maxlength="60" placeholder="메모 (예: 3번 출구 옆)" aria-label="주차 메모">':''}
  <div class="row">${btns}${k==='event'&&gcalUrl(v.event||{})?`<a class="btn2" data-gcal href="${esc(gcalUrl(v.event))}" target="_blank" rel="noopener noreferrer">구글 캘린더</a>`:''}${k!=='temp'?`<button type="button" data-temp>임시 ${CFG().tempDays}일</button>`:''}<button type="button" data-other>다른 종류</button><button type="button" data-cancel>취소</button></div>
- <div class="ctx">${esc(ctx)}</div>${spBox(v)}${PLACE_FROM.includes(k)?`<div class="trbox">${cur&&cur.placeSaved?'<div class="what">내 장소에 저장했어요</div>':`<button type="button" data-place style="width:100%">이 장소 저장${placeFrom(v,cur&&(cur.gps||cur.here)).name?' · '+esc(clip(placeFrom(v,cur&&(cur.gps||cur.here)).name,20)):''}</button>`}</div>`:''}${k==='receipt'&&v.receipt&&v.receipt.warranty?`<div class="trbox">${cur&&cur.warrSaved?'<div class="what">보증기간 알림을 만들었어요</div>':`<button type="button" data-warr style="width:100%">보증기간 알림 · ${esc(clip(v.receipt.warranty,20))} (1년)</button>`}</div>`:''}${ai&&v.product&&v.product.name?`<div class="trbox"><button type="button" class="yes" data-man style="width:100%">사용설명서 · ${esc(clip(v.product.name+(v.product.model?' '+v.product.model:''),28))}</button></div>`:''}${exBox(v)}${ai?trBox():''}`);
+ <div class="ctx">${esc(ctx)}</div>${spBox(v)}${PLACE_FROM.includes(k)?`<div class="trbox">${cur&&cur.placeSaved?'<div class="what">내 장소에 저장했어요</div>':`<button type="button" data-place style="width:100%">이 장소 저장${placeFrom(v,cur&&(cur.gps||cur.here)).name?' · '+esc(clip(placeFrom(v,cur&&(cur.gps||cur.here)).name,20)):''}</button>`}</div>`:''}${k==='receipt'&&v.receipt&&v.receipt.warranty?`<div class="trbox">${cur&&cur.warrSaved?'<div class="what">보증기간 알림을 만들었어요</div>':`<button type="button" data-warr style="width:100%">보증기간 알림 · ${esc(clip(v.receipt.warranty,20))} (1년)</button>`}</div>`:''}${v.product&&v.product.name?shopBox(v.product):''}${exBox(v)}${ai?trBox():''}`);
 }
 $('#sheet').onclick=e=>{
  if(e.target.closest('a[data-gcal]')&&cur&&cur.ai){setTimeout(()=>{if(cur)accept('event')},0);return}
@@ -990,11 +999,19 @@ function spBox(v){
 }
 
 /* ---------- 사진 속 정보 복사 ---------- */
+/* 상품: 쇼핑 검색 링크 (가격은 각 사이트에서 확인) */
+function shopBox(pr){const q=[pr.name,pr.model].filter(Boolean).join(' ').trim(),e=encodeURIComponent(q),nm=esc(clip(q,28));
+ const L=[['네이버 쇼핑','https://search.shopping.naver.com/search/all?query='+e],['쿠팡','https://www.coupang.com/np/search?q='+e],['구글 쇼핑','https://www.google.com/search?tbm=shop&q='+e]];
+ return `<div class="trbox"><div class="what">${nm} · 가격 비교</div><div class="row">${L.map(([n,u])=>`<a class="btn2" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${n}</a>`).join('')}</div>${ai&&pr.manual!==false?`<button type="button" data-man style="width:100%;margin-top:8px">사용설명서 요약</button>`:''}</div>`}
+/* 사기 의심 문자·고지서 경고 */
+function scamBox(v){const c=v&&v.scam;if(!c||!/주의|높음/.test(c.risk||''))return '';const hi=/높음/.test(c.risk);
+ return `<div class="scam${hi?' hi':''}" role="alert"><b>${hi?'사기일 가능성이 높아요':'사기 수법과 비슷해요'}</b>${c.why?`<div>${esc(clip(c.why,140))}</div>`:''}<div>${esc(clip(c.todo||'링크를 누르거나 송금하기 전에 공식 번호로 직접 확인하세요',120))}</div><div class="what">의심되면 112 또는 118(불법스팸·피싱 상담)</div></div>`}
 function exBox(v){
  const ex=(Array.isArray(v&&v.extract)?v.extract:[]).filter(x=>x&&x.value).slice(0,8);if(cur)cur.ex=ex;
  const o=cur&&cur.ocr;
  const rows=ex.map((x,k)=>{const nums=/[0-9]/.test(x.value)&&/[^0-9]/.test(x.value)&&/계좌|전화|번호|카드/.test(x.type||'');
-  return `<div class="exrow"><div><div class="what">${esc(x.type||'정보')}${x.label?' · '+esc(x.label):''}</div><div class="exv">${esc(x.value)}</div></div><div class="exb"><button type="button" data-ex="${k}">복사</button>${nums?`<button type="button" data-exn="${k}">숫자만</button>`:''}</div></div>`}).join('');
+  const trk=/송장/.test(x.type||'')&&/\d{8,}/.test(String(x.value).replace(/\D/g,''))?`<a class="btn2" href="https://search.naver.com/search.naver?query=${encodeURIComponent((x.label&&!/송장/.test(x.label)?x.label+' ':'택배 ')+String(x.value).replace(/\D/g,''))}" target="_blank" rel="noopener noreferrer">배송 조회</a>`:'';
+  return `<div class="exrow"><div><div class="what">${esc(x.type||'정보')}${x.label?' · '+esc(x.label):''}</div><div class="exv">${esc(x.value)}</div></div><div class="exb"><button type="button" data-ex="${k}">복사</button>${nums?`<button type="button" data-exn="${k}">숫자만</button>`:''}${trk}</div></div>`}).join('');
  const full=!ai?'':o==='busy'?'<div class="what" style="margin-top:8px">글자를 옮겨 적는 중…</div>':typeof o==='string'?`<div class="what" style="margin-top:8px">사진 속 글자 전체</div><div class="ans" style="user-select:text">${esc(o)}</div><div class="row"><button type="button" class="yes" data-ocrcopy>전체 복사</button></div>`:`<div class="row" style="margin-top:${ex.length?8:0}px"><button type="button" data-ocr>${ex.length?'글자 전체 뽑기':'글자 뽑아서 복사하기'}</button></div>`;
  if(!ex.length&&!full)return '';
  return `<div class="trbox">${ex.length?`<div class="what" style="margin-bottom:4px">사진 속 정보 복사</div>${rows}`:''}${full}</div>`;
@@ -1166,7 +1183,10 @@ function micClick(){
 $('#autoRead').onchange=e=>{CFG().autoRead=e.target.checked;saveCfg()};
 
 /* ---------- 인물 보정 ---------- */
-const RT_KEYS=[['brightness','밝기',-50,50],['contrast','대비',-50,50],['warmth','따뜻함',-50,50],['saturation','채도',-50,50],['smooth','피부 보정',0,100],['eyes','눈 또렷하게',0,100,1],['teeth','치아 미백',0,100,1],['bg','배경 흐림',0,100,2],['slim','얼굴 갸름하게',0,100,1],['eyeBig','눈 크게',0,100,1]];
+const RT_KEYS=[['brightness','밝기',-50,50],['contrast','대비',-50,50],['warmth','따뜻함',-50,50],['saturation','채도',-50,50],['smooth','피부 보정',0,100],['eyes','눈 또렷하게',0,100,1],['teeth','치아 미백',0,100,1],['bg','배경 흐림',0,100,2],['slim','얼굴 갸름하게',0,60,1],['eyeBig','눈 크게',0,60,1],['lip','입술 색',0,100,1],['blush','볼 혈색',0,100,1]];
+/* 원탭 보정: 슬라이더 값 묶음. 강도로 한꺼번에 줄이고 늘려요 */
+const RT_PRE={natural:['자연스럽게',{brightness:6,contrast:4,warmth:4,saturation:4,smooth:25,eyes:20}],bright:['화사하게',{brightness:14,contrast:-4,warmth:6,saturation:8,smooth:35,eyes:25,teeth:25,blush:20}],clear:['맑은 피부',{brightness:8,contrast:6,warmth:-4,saturation:-2,smooth:50,eyes:30,teeth:20}],vivid:['또렷하게',{brightness:2,contrast:14,warmth:0,saturation:10,smooth:15,eyes:45,lip:20}]};
+const RT_GR=[['none','없음'],['film','필름'],['warm','따뜻한 필름'],['cool','시원하게'],['mono','흑백']];
 const RT_AI=['brightness','contrast','warmth','saturation','smooth','eyes','teeth'];
 let rtState=null;
 async function loadImgEl(blob){const u=URL.createObjectURL(blob);const im=new Image();try{await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=u})}catch(e){URL.revokeObjectURL(u);throw e}return {im,u}}
@@ -1244,15 +1264,18 @@ function fxMasks(src,faces){
  M.tone=n?{cb:scb/n,cr:scr/n}:{cb:110,cr:150};
  const k=Math.min(1,360/Math.max(w,h)),sw=Math.max(1,Math.round(w*k)),sh=Math.max(1,Math.round(h*k));
  const mk=()=>{const c=document.createElement('canvas');c.width=sw;c.height=sh;const x=c.getContext('2d');x.globalCompositeOperation='lighter';x.lineJoin='round';return [c,x]};
- const [c1,x1]=mk(),[c2,x2]=mk();
+ const [c1,x1]=mk(),[c2,x2]=mk(),[c3,x3]=mk();
  const poly=(x,L,idx,col,lw)=>{x.beginPath();idx.forEach((i,j)=>{const px=L[i][0]*sw,py=L[i][1]*sh;j?x.lineTo(px,py):x.moveTo(px,py)});x.closePath();x.fillStyle=col;x.fill();if(lw){x.strokeStyle=col;x.lineWidth=lw;x.stroke()}};
  for(const L of faces){const fw=Math.hypot((L[454][0]-L[234][0])*sw,(L[454][1]-L[234][1])*sh);
   poly(x1,L,FO,'#f00',fw*.05);
   for(const e of [EYR,EYL])poly(x1,L,e,'#0f0',fw*.06);for(const e of [BRR,BRL])poly(x1,L,e,'#0f0',fw*.035);poly(x1,L,LPO,'#0f0',fw*.03);
   for(const e of [EYR,EYL])poly(x1,L,e,'#00f',fw*.012);
-  poly(x2,L,LPI,'#f00',0)}
+  poly(x2,L,LPI,'#f00',0);
+  /* 메이크업: 초록 = 입술(안쪽 입은 빼요), 파랑 = 볼 */
+  x3.globalCompositeOperation='source-over';poly(x3,L,LPO,'#0f0',fw*.012);x3.globalCompositeOperation='destination-out';poly(x3,L,LPI,'#000',fw*.01);x3.globalCompositeOperation='lighter';
+  for(const ci of [205,425]){const cx=L[ci][0]*sw,cy=L[ci][1]*sh,rr=fw*.14,gr=x3.createRadialGradient(cx,cy,0,cx,cy,rr);gr.addColorStop(0,'rgba(0,0,255,1)');gr.addColorStop(1,'rgba(0,0,255,0)');x3.fillStyle=gr;x3.beginPath();x3.arc(cx,cy,rr,0,7);x3.fill()}}
  const up=c=>{const b=document.createElement('canvas');b.width=w;b.height=h;const x=b.getContext('2d',{willReadFrequently:true});x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);const r=x.getImageData(0,0,w,h).data;b.width=b.height=0;return r};
- M.a=up(c1);M.m=up(c2);c1.width=c2.width=0;
+ M.a=up(c1);M.m=up(c2);M.k=up(c3);c1.width=c2.width=c3.width=0;
  let fw=0;for(const L of faces)fw=Math.max(fw,Math.hypot(L[454][0]-L[234][0],(L[454][1]-L[234][1])*h/w)*w/Math.max(w,h));M.fw=fw;
  return M;
 }
@@ -1315,7 +1338,7 @@ function fxWarp(o,w,h,faces,slim,big){
 const sstep=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 function processImg(P,p,out){
  const bgk=P.pm?Math.max(0,+p.bg||0)/100:0,BG=bgk>0?fxBg(P):null;
- const s=P.base,b=P.blur,o=out.data,M=P.M,A=M.a,Mm=M.m,br=(+p.brightness||0)*1.2,ct=1+(+p.contrast||0)/100,wm=(+p.warmth||0)*.6,st=1+(+p.saturation||0)/100,sm=Math.max(0,+p.smooth||0)/100*.9,ey=M.face?Math.max(0,+p.eyes||0)/100:0,th=M.face?Math.max(0,+p.teeth||0)/100:0,tone=M.tone;
+ const s=P.base,b=P.blur,o=out.data,M=P.M,A=M.a,Mm=M.m,br=(+p.brightness||0)*1.2,ct=1+(+p.contrast||0)/100,wm=(+p.warmth||0)*.6,st=1+(+p.saturation||0)/100,sm=Math.max(0,+p.smooth||0)/100*.9,ey=M.face?Math.max(0,+p.eyes||0)/100:0,th=M.face?Math.max(0,+p.teeth||0)/100:0,tone=M.tone,lp=M.face&&M.k?Math.max(0,+p.lip||0)/100:0,bs=M.face&&M.k?Math.max(0,+p.blush||0)/100:0,K=M.k,gr=p.grade||'none';
  for(let i=0;i<s.length;i+=4){
   let r=s[i],g=s[i+1],bl=s[i+2];
   if(BG){const e=bgk*(1-BG[i+3]/255);if(e>0){r+=(BG[i]-r)*e;g+=(BG[i+1]-g)*e;bl+=(BG[i+2]-bl)*e}}
@@ -1326,21 +1349,32 @@ function processImg(P,p,out){
   if(ey>0&&A[i+2]){const e=ey*A[i+2]/255,l=(.299*r+.587*g+.114*bl)/255;r+=(r-b[i])*e*.9+14*e*l;g+=(g-b[i+1])*e*.9+14*e*l;bl+=(bl-b[i+2])*e*.9+14*e*l}
   if(th>0&&Mm[i]){const l=.299*r+.587*g+.114*bl,mx=Math.max(r,g,bl),mn=Math.min(r,g,bl),sa=mx?(mx-mn)/mx:0,e=th*Mm[i]/255*sstep(70,130,l)*(1-sstep(.35,.6,sa));
    if(e>0){const y=Math.max(0,(r+g)/2-bl);bl+=y*e*.9;r+=(l-r)*e*.4;g+=(l-g)*e*.4;bl+=(l-bl)*e*.2;r+=16*e;g+=16*e;bl+=16*e}}
+  /* 입술·볼: 밝기는 지키고 색만 물들여요 */
+  if(lp>0&&K[i+1]){const e=lp*K[i+1]/255*.55,l0=.299*r+.587*g+.114*bl;r+=(205-r)*e;g+=(55-g)*e;bl+=(85-bl)*e;const d=l0-(.299*r+.587*g+.114*bl);r+=d*.8;g+=d*.8;bl+=d*.8}
+  if(bs>0&&K[i+2]){const e=bs*K[i+2]/255*.28,l0=.299*r+.587*g+.114*bl;r+=(240-r)*e;g+=(120-g)*e;bl+=(125-bl)*e;const d=l0-(.299*r+.587*g+.114*bl);r+=d*.9;g+=d*.9;bl+=d*.9}
   r+=br+wm;g+=br;bl+=br-wm;
   r=(r-128)*ct+128;g=(g-128)*ct+128;bl=(bl-128)*ct+128;
-  const l=.299*r+.587*g+.114*bl;o[i]=l+(r-l)*st;o[i+1]=l+(g-l)*st;o[i+2]=l+(bl-l)*st;o[i+3]=255;
+  const l=.299*r+.587*g+.114*bl;r=l+(r-l)*st;g=l+(g-l)*st;bl=l+(bl-l)*st;
+  if(gr!=='none'){const n=(((i>>2)*2654435761>>>0)%997/997-.5)*(gr==='cool'?0:gr==='mono'?14:10);
+   if(gr==='mono'){const m=(.299*r+.587*g+.114*bl-128)*1.12+128+n;r=g=bl=m}
+   else{const lift=x=>14+x*.9;const L2=.299*r+.587*g+.114*bl,sh=1-L2/255;
+    if(gr==='film'){r=lift(r)+6*(1-sh);g=lift(g)+3*sh;bl=lift(bl)+8*sh-4*(1-sh);const m=(r+g+bl)/3;r=m+(r-m)*.88;g=m+(g-m)*.88;bl=m+(bl-m)*.88}
+    else if(gr==='warm'){r=lift(r)+10;g=lift(g)+4;bl=lift(bl)-6}
+    else{r=r-5;g=g+1;bl=bl+10}
+    r+=n;g+=n;bl+=n}}
+  o[i]=r;o[i+1]=g;o[i+2]=bl;o[i+3]=255;
  }
  if(M.face)fxWarp(o,P.w,P.h,P.faces,Math.max(0,+p.slim||0),Math.max(0,+p.eyeBig||0));
 }
-const clampP=v=>{const o={};for(const [k,,a,b] of RT_KEYS)o[k]=Math.max(a,Math.min(b,Math.round(+((v||{})[k])||0)));return o};
+const clampP=v=>{const o={};for(const [k,,a,b] of RT_KEYS)o[k]=Math.max(a,Math.min(b,Math.round(+((v||{})[k])||0)));o.grade=RT_GR.some(g=>g[0]===(v||{}).grade)?v.grade:'none';return o};
 async function openRetouch(it,params){
  if(!it)return;
  const blob=(await imgBlob(it.id+'_o'))||(await imgBlob(it.id));
  if(!blob){toast('원본은 찍은 기기에만 있어서 이 기기에서는 보정할 수 없어요');return}
  let L;try{L=await loadImgEl(blob)}catch(e){toast('사진을 열지 못했어요');return}
  const c=toCanvas(L.im,900),x=c.getContext('2d',{willReadFrequently:true}),src=x.getImageData(0,0,c.width,c.height);
- const s=rtState={it,im:L.im,u:L.u,c,src,faces:[],heals:[],person:null,seg:'wait',healMode:false,face:'wait',z:{k:1,x:0,y:0},P:fxPrep(src,[],[]),p:clampP(params||it.data.retouch),note:params?'AI가 추천한 값이에요. 직접 조절할 수 있어요':''};
- openModal(`<div class="rt"><h3>인물 보정</h3><div id="rtWrap"></div><p class="note" id="rtFace"></p><p class="note" id="rtNote"></p><div id="rtSl"></div>
+ const s=rtState={pre:null,amt:100,it,im:L.im,u:L.u,c,src,faces:[],heals:[],person:null,seg:'wait',healMode:false,face:'wait',z:{k:1,x:0,y:0},P:fxPrep(src,[],[]),p:clampP(params||it.data.retouch),note:params?'AI가 추천한 값이에요. 직접 조절할 수 있어요':''};
+ openModal(`<div class="rt"><h3>인물 보정</h3><div id="rtWrap"></div><p class="note" id="rtFace"></p><p class="note" id="rtNote"></p><div id="rtPre"></div><div id="rtSl"></div><p class="note" id="rtWarn"></p><p class="note">보정은 이 폰 안에서만 해요.${ai?' "AI 추천값"을 누를 때만 사진이 AI로 전송돼요.':''}</p>
  <div class="btns wrap"><button type="button" data-rtorig>누르고 있으면 원본</button><button type="button" data-rtheal aria-pressed="false">잡티 지우기</button><button type="button" data-rtundo hidden>잡티 되돌리기</button>${ai?'<button type="button" data-rtai>AI 추천값</button>':''}<button type="button" data-rtzero>초기화</button></div>
  <div class="btns"><button type="button" data-close>취소</button><button type="button" class="p" data-rtsave>보정 저장</button></div></div>`);
  $('#rtWrap').appendChild(c);rtSliders();rtDraw();rtFaceNote();
@@ -1355,16 +1389,22 @@ const rtPrep=s=>{s.P=fxPrep(s.src,s.faces,s.heals,s.person)};
 function rtFaceNote(){const s=rtState,el=$('#rtFace');if(!s||!el)return;
  el.textContent=s.face==='wait'?(FX.p?'얼굴을 찾는 중…':'얼굴 인식 준비 중… (처음 한 번은 조금 걸려요)'):s.face==='ok'?`얼굴 ${s.faces.length}명을 찾았어요 · 눈썹·눈·입술은 두고 피부만 보정해요`:s.face==='none'?'얼굴을 찾지 못해서 피부색만 보고 보정해요':'이 화면에서는 얼굴 인식을 쓸 수 없어서 피부색만 보고 보정해요';
  if(s.healMode)el.textContent='지우고 싶은 잡티를 눌러 주세요 · 두 손가락으로 벌리면 확대돼요';}
-function rtSliders(){const s=rtState;if(!s)return;$('#rtNote').textContent=s.note||'';$('#rtSl').innerHTML=RT_KEYS.filter(k=>!k[4]||(k[4]===1?s.face==='ok':s.seg==='ok')).map(([k,n,a,b])=>`<div class="sl"><label for="rt_${k}">${n}</label><input id="rt_${k}" type="range" min="${a}" max="${b}" step="1" value="${s.p[k]}" data-rk="${k}"><span class="num" id="rv_${k}">${s.p[k]}</span></div>`).join('');const u=$('[data-rtundo]');if(u)u.hidden=!s.heals.length;const hb=$('[data-rtheal]');if(hb){hb.setAttribute('aria-pressed',String(s.healMode));hb.textContent=s.healMode?'잡티 지우기 끝':'잡티 지우기'}}
+function rtPreHTML(s){return `<div class="rtc" role="group" aria-label="원탭 보정"><span>원탭</span>${Object.entries(RT_PRE).map(([k,[n]])=>`<button type="button" data-rtpre="${k}" aria-pressed="${s.pre===k}">${n}</button>`).join('')}</div>${s.pre?`<div class="sl"><label for="rt_amt">강도</label><input id="rt_amt" type="range" min="0" max="150" step="5" value="${s.amt}"><span class="num" id="rv_amt">${s.amt}%</span></div>`:''}<div class="rtc" role="group" aria-label="필터"><span>필터</span>${RT_GR.map(([k,n])=>`<button type="button" data-rtgr="${k}" aria-pressed="${(s.p.grade||'none')===k}">${n}</button>`).join('')}</div>`}
+function rtWarn(){const s=rtState,el=$('#rtWarn');if(!s||!el)return;const p=s.p;el.textContent=p.slim>35||p.eyeBig>35||p.smooth>80?'많이 바꾸면 본인 같지 않아 보일 수 있어요. "누르고 있으면 원본"으로 비교해 보세요':''}
+function rtApplyPre(s){const v=RT_PRE[s.pre];if(!v)return;const k=s.amt/100;for(const key of ['brightness','contrast','warmth','saturation','smooth','eyes','teeth','lip','blush'])s.p[key]=0;for(const [key,val] of Object.entries(v[1]))s.p[key]=Math.round(val*k);s.p=Object.assign(clampP(s.p),{grade:s.p.grade})}
+function rtSliders(){const s=rtState;if(!s)return;{const pe=$('#rtPre');if(pe)pe.innerHTML=rtPreHTML(s)}rtWarn();$('#rtNote').textContent=s.note||'';$('#rtSl').innerHTML=RT_KEYS.filter(k=>!k[4]||(k[4]===1?s.face==='ok':s.seg==='ok')).map(([k,n,a,b])=>`<div class="sl"><label for="rt_${k}">${n}</label><input id="rt_${k}" type="range" min="${a}" max="${b}" step="1" value="${s.p[k]}" data-rk="${k}"><span class="num" id="rv_${k}">${s.p[k]}</span></div>`).join('');const u=$('[data-rtundo]');if(u)u.hidden=!s.heals.length;const hb=$('[data-rtheal]');if(hb){hb.setAttribute('aria-pressed',String(s.healMode));hb.textContent=s.healMode?'잡티 지우기 끝':'잡티 지우기'}}
 let rtRaf=0;
 function rtDraw(orig){const s=rtState;if(!s)return;const x=s.c.getContext('2d');if(orig){x.putImageData(s.src,0,0);return}const out=x.createImageData(s.c.width,s.c.height);processImg(s.P,s.p,out);x.putImageData(out,0,0)}
-$('#modal').addEventListener('input',e=>{const r=e.target.closest('[data-rk]');if(!r||!rtState)return;rtState.p[r.dataset.rk]=+r.value;$('#rv_'+r.dataset.rk).textContent=r.value;cancelAnimationFrame(rtRaf);rtRaf=requestAnimationFrame(()=>rtDraw())});
+$('#modal').addEventListener('input',e=>{if(e.target.id==='rt_amt'&&rtState){const s=rtState;s.amt=+e.target.value;$('#rv_amt').textContent=s.amt+'%';rtApplyPre(s);for(const [k] of RT_KEYS){const el=$('#rt_'+k);if(el){el.value=s.p[k];$('#rv_'+k).textContent=s.p[k]}}rtWarn();cancelAnimationFrame(rtRaf);rtRaf=requestAnimationFrame(()=>rtDraw());return}
+ const r=e.target.closest('[data-rk]');if(!r||!rtState)return;rtState.p[r.dataset.rk]=+r.value;$('#rv_'+r.dataset.rk).textContent=r.value;rtWarn();cancelAnimationFrame(rtRaf);rtRaf=requestAnimationFrame(()=>rtDraw())});
 let rtHold=false;
 $('#modal').addEventListener('pointerdown',e=>{if(e.target.closest('[data-rtorig]')&&rtState){rtHold=true;rtDraw(true)}});
 for(const ev of ['pointerup','pointercancel'])document.addEventListener(ev,()=>{if(rtHold){rtHold=false;rtDraw()}});
 $('#modal').addEventListener('click',e=>{const s=rtState;if(!s)return;
  if(e.target.closest('[data-rtheal]')){s.healMode=!s.healMode;rtSliders();rtFaceNote();return}
  if(e.target.closest('[data-rtundo]')){s.heals.pop();rtPrep(s);rtSliders();rtDraw();return}
+ {const b=e.target.closest('[data-rtpre]');if(b){const k=b.dataset.rtpre;if(s.pre===k){s.pre=null}else{s.pre=k;s.amt=s.amt||100;rtApplyPre(s);s.note=''}rtSliders();rtDraw();return}}
+ {const b=e.target.closest('[data-rtgr]');if(b){s.p.grade=b.dataset.rtgr;rtSliders();rtDraw();return}}
  if(s.healMode&&e.target===s.c&&!s.moved){const R=s.c.getBoundingClientRect(),cw=s.c.width,ch=s.c.height,k=Math.min(R.width/cw,R.height/ch),ox=R.left+(R.width-cw*k)/2,oy=R.top+(R.height-ch*k)/2;
   const nx=(e.clientX-ox)/(cw*k),ny=(e.clientY-oy)/(ch*k);if(nx<0||ny<0||nx>1||ny>1)return;
   s.heals.push({x:nx,y:ny,r:s.face==='ok'&&s.P.M.fw?Math.max(.006,s.P.M.fw*.03):.012});if(s.heals.length>60)s.heals.shift();
@@ -1384,7 +1424,7 @@ $('#modal').addEventListener('wheel',e=>{const s=rtState;if(!s||e.target!==s.c)r
 async function rtAI(){
  const s=rtState;if(!s||!ai)return;$('#rtNote').textContent='AI가 사진을 보고 있어요…';
  try{const b=await new Promise(r=>{const c=toCanvas(s.im,1024);c.toBlob(x=>{if(x){x._w=c.width;x._h=c.height}r(x)},'image/jpeg',.82)});
-  const v=await callAI(RTPROMPT,b,{json:true});if(rtState!==s)return;{const a=clampP(v);for(const k of RT_AI)s.p[k]=a[k]}s.note=v.note?String(v.note).slice(0,80):'AI가 추천한 값이에요';rtSliders();rtDraw();
+  const v=await callAI(RTPROMPT,b,{json:true});if(rtState!==s)return;{const a=clampP(v);for(const k of RT_AI)s.p[k]=a[k];s.pre=null}s.note=v.note?String(v.note).slice(0,80):'AI가 추천한 값이에요';rtSliders();rtDraw();
  }catch(e){if(rtState===s)$('#rtNote').textContent='AI 추천을 받지 못했어요. 직접 조절해 주세요'}
 }
 async function rtSave(){
@@ -1916,7 +1956,7 @@ const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
 const cho=t=>Array.from(t,c=>{const n=c.charCodeAt(0)-44032;return n>=0&&n<11172?CHO[Math.floor(n/588)]:/\s/.test(c)?'':c}).join('');
 function panel(){
  const I=S.items;
- if(Q){const q=Q.toLowerCase().trim(),ch=/^[ㄱ-ㅎ\s]+$/.test(q);const l=I.filter(i=>{const t=(i.label+' '+CAT[i.cat].name+' '+sText(i.data)).toLowerCase();return t.includes(q)||(ch&&cho(t).includes(q.replace(/\s+/g,'')))});return `<div class="total"><span>"${esc(Q)}" 검색 결과</span><b class="num">${l.length}건</b></div>`+list(l,'찾는 기록이 없어요')}
+ if(Q){const q=Q.toLowerCase().trim(),ch=/^[ㄱ-ㅎ\s]+$/.test(q);const l=I.filter(i=>{const t=(i.label+' '+CAT[i.cat].name+' '+sText(i.data)).toLowerCase();return t.includes(q)||(ch&&cho(t).includes(q.replace(/\s+/g,'')))});return `<div class="total"><span>"${esc(Q)}" 검색 결과</span><b class="num">${l.length}건</b></div>`+(ai&&S.items.some(act)?`<button type="button" class="askrec" data-askrec>AI에게 내 기록으로 물어보기 · "${esc(clip(Q,20))}"</button>`:'')+list(l,'찾는 기록이 없어요')}
  if(tab==='temp'){const l=I.filter(i=>act(i)&&i.expires).sort((a,b)=>(a.pinned-b.pinned)||(a.expires-b.expires));const soon=l.filter(i=>!i.pinned&&i.expires-now()<=DAY);
   return (soon.length?`<div class="total"><span>내일까지 정리될 사진 <b class="num">${soon.length}장</b></span><button type="button" data-extall>모두 하루 더</button></div>`:'')+list(l,'임시 촬영으로 찍은 사진과 주차·영수증·명함·쿠폰 사진이 남은 기간과 함께 여기에 모여요')}
  if(tab==='due'){const l=I.filter(i=>act(i)&&i.cat==='due').sort((a,b)=>(a.data.date||'9999').localeCompare(b.data.date||'9999'));const ov=l.filter(i=>(dueLeft(i)??1)<0).length,wk=l.filter(i=>{const n=dueLeft(i);return n!=null&&n>=0&&n<=7}).length,up=l.filter(i=>(dueLeft(i)??-1)>=0);
@@ -1968,6 +2008,7 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
   const l=S.items.filter(i=>i.status==='trash');for(const it of l)removeItem(it);render();toast(l.length+'장을 완전히 삭제했어요');return}
  if(e.target.closest('[data-extall]')){const l=S.items.filter(i=>act(i)&&i.expires&&!i.pinned&&i.expires-now()<=DAY);for(const it of l){const ne=Math.max(it.expires,now())+DAY;if(it.cat==='temp'){it.data.days=Math.min(365,Math.ceil((ne-it.created)/DAY-1/24));applyRule(it)}else it.expires=ne;persist(it)}render();toast(l.length+'장을 하루 더 보관해요');return}
  if(e.target.closest('[data-pdfall]')){openPdfPick();return}
+ if(e.target.closest('[data-askrec]')){askRecords(Q);return}
  if(e.target.closest('[data-dueall]')){dueIcs(S.items.filter(i=>act(i)&&i.cat==='due'&&(dueLeft(i)??-1)>=0));return}
  const cs=e.target.closest('[data-csv]');if(cs){csv(cs.dataset.csv);return}
  const mv=e.target.closest('[data-ym]');if(mv){LYM=shiftYM(LYM||curYM(),+mv.dataset.ym);render();return}
@@ -2004,7 +2045,7 @@ $('#panel').onclick=async e=>{if(e.target.closest('button,a,[data-view]'))endInp
 /* ---------- 수정 ---------- */
 let mRet=null;
 function openModal(html){const was=$('#modal').classList.contains('on');if(!was)mRet=document.activeElement;$('#mbox').innerHTML=html;const h=$('#mbox h3');if(h){h.id='mTitle';$('#modal').setAttribute('aria-labelledby','mTitle')}$('#modal').classList.add('on');if(!was){const f=h||$('#mbox').querySelector('button');if(f){if(f===h)h.tabIndex=-1;f.focus({preventScroll:true})}}}
-function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;coSt=null;clSt=null;pdfSt=null;scDrag=null;if(scSt){URL.revokeObjectURL(scSt.u);scSt=null}if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
+function closeModal(){const r=mRet;mRet=null;if(r&&r.isConnected&&r.focus)setTimeout(()=>r.focus({preventScroll:true}),0);$('#modal').classList.remove('on');$('#mbox').innerHTML='';editing=null;splitSt=null;coSt=null;clSt=null;pdfSt=null;arSt=null;scDrag=null;if(scSt){URL.revokeObjectURL(scSt.u);scSt=null}if(rtState){URL.revokeObjectURL(rtState.u);rtState=null}}
 let editing=null;
 function fieldsHTML(cat,d){
  return FIELDS[cat].map(([k,l,t])=>{
@@ -2042,7 +2083,7 @@ $('#modal').onclick=e=>{
   const pk=e.target.closest('[data-copick]');if(pk&&s.multi){coToRetouch(s.files[+pk.dataset.copick],null,null);return}}
  if(e.target.closest('[data-rtsave]')){rtSave();return}
  if(e.target.closest('[data-rtai]')){rtAI();return}
- if(e.target.closest('[data-rtzero]')&&rtState){const s=rtState;s.p=clampP({});s.note='';if(s.heals.length){s.heals=[];rtPrep(s)}rtSliders();rtDraw();return}
+ if(e.target.closest('[data-rtzero]')&&rtState){const s=rtState;s.p=clampP({});s.pre=null;s.note='';if(s.heals.length){s.heals=[];rtPrep(s)}rtSliders();rtDraw();return}
  if(e.target.closest('[data-spcopy]')&&splitSt){const {r,total}=splitCalc(),d=splitSt.it.data;copyText(`[${d.store||splitSt.it.label}] 총 ${won(total)}\n`+splitSt.names.map((n,j)=>`${n}: ${won(r[j])}`).join('\n'),'정산 내용을 복사했어요');return}
  if(!e.target.closest('[data-save]')||!editing)return;
  const it=editing,cat=$('#f_cat').value,d=cat===it.cat?Object.assign({},it.data):{};
@@ -2130,6 +2171,30 @@ async function dueIcs(list){
  try{await dl.save({filename:('기한_'+String(nm).replace(/[\\/:*?"<>|\n]/g,'').slice(0,20)+'_'+ymd(now())+'.ics'),data:icsJoin(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//All-in-one AI Camera//KO',...ev.flat(),'END:VCALENDAR'])});
   toast(one&&one.data.kind==='약'?'받은 파일을 열면 약 먹을 시간마다 폰이 알려줘요':'받은 파일을 열면 캘린더에 추가되고 미리 알려줘요')}catch(e){dlErr(e)}
 }
+/* 내 기록에 물어보기: 저장한 기록(글자만)을 AI에 보내 "지난달 외식비?", "그 와인 이름?" 같은 질문에 답해요 */
+let arSt=null;
+function recLines(){const L=[];let n=0;
+ for(const it of [...S.items].filter(i=>i.status==='active').sort((a,b)=>b.created-a.created)){const d=it.data||{};
+  const t=[ymd(it.created),CAT[it.cat].name,it.label,clip(sText(d).replace(/\s+/g,' '),150)].concat(it.cat==='receipt'?['금액 '+(+d.total||0)+'원','날짜 '+(d.date||'')]:it.cat==='food'?[(+d.kcal||0)+'kcal']:[]).join(' | ');
+  n+=t.length;if(n>24000)break;L.push(t)}
+ return L;
+}
+async function askRecords(q){
+ q=String(q||'').trim();if(!q||!ai)return;const L=recLines();
+ const s=arSt={q};openModal(`<h3>내 기록에 물어보기</h3><p class="note" style="color:var(--mute);font-size:13px">기록 ${L.length}개의 글자 정보만 AI로 보내요. 사진은 보내지 않아요.</p><div class="kv"><b>Q.</b> ${esc(q)}</div><div class="ans" id="arA" style="white-space:pre-wrap;margin:10px 0">찾아보는 중…</div><div class="btns"><button type="button" data-close>닫기</button><button type="button" class="p" data-arcopy hidden>답 복사</button></div>`);
+ const pr=`아래는 사용자가 카메라 앱에 저장한 기록이야. 한 줄에 하나, 최신순이고 형식은 "찍은 날짜 | 종류 | 제목 | 내용"이야. 오늘은 ${ymd(now())}.
+이 기록만 근거로 질문에 한국어로 짧게 답해.
+- 합계·횟수·평균은 직접 계산해서 숫자로 말해(원 단위는 쉼표).
+- 근거가 된 기록을 "날짜 · 제목"으로 최대 5개 덧붙여.
+- 기록에서 찾을 수 없으면 찾을 수 없다고 말하고 추측하지 마.
+기록:
+${L.join('\n')}
+
+질문: ${q}`;
+ try{const a=await callAI(pr,null,{onText:t=>{if(arSt===s){const el=$('#arA');if(el)el.textContent=t}}});if(arSt!==s)return;s.a=String(a||'').trim();const el=$('#arA');if(el)el.textContent=s.a||'답을 받지 못했어요';const c=$('[data-arcopy]');if(c)c.hidden=!s.a}
+ catch(e){if(arSt===s){const el=$('#arA');if(el)el.textContent=e&&e.code==='rate_limited'?'요청이 많아요. 잠시 뒤 다시 해 주세요':'답을 받지 못했어요'}}
+}
+$('#modal').addEventListener('click',e=>{if(arSt&&e.target.closest('[data-arcopy]')&&arSt.a)copyText(arSt.a,'답을 복사했어요')});
 async function csv(kind){
  const q=v=>{let t=String(v??'');if(typeof v==='string'&&/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'};let rows;
  if(kind==='ledger')rows=[['날짜','가게','분류','금액','메모','품목']].concat(S.items.filter(i=>i.cat==='receipt'&&act(i)).sort((a,b)=>rDate(a).localeCompare(rDate(b))).map(i=>[rDate(i),i.data.store,i.data.category||'기타',+i.data.total||0,i.label,(Array.isArray(i.data.items)?i.data.items:[]).map(x=>x.name+' '+(x.price||0)).join(' / ')]));
