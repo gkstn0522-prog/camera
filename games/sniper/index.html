@@ -142,7 +142,7 @@ h1{font-size:30px;margin:0;line-height:1.2}
 </section>
 
 <script type="module">
-import {loadModel, predict, OneEuro, startGaze, profiles, useProfile, IN_APP, chromeUrl} from '../core.js';
+import {loadModel, predict, OneEuro, startGaze, profiles, useProfile, IN_APP, chromeUrl, learnAt, meanV} from '../core.js';
 
 const $ = s => document.querySelector(s);
 const DEMO = new URLSearchParams(location.search).has('demo');
@@ -195,13 +195,14 @@ if (DEMO) $('#state').textContent='데모 모드: 손가락/마우스로 조준,
 const cv=$('#cv'), ctx=cv.getContext('2d');
 let W=0, H=0, DPR=1;
 const fx=new OneEuro(0.8,0.004), fy=new OneEuro(0.8,0.004);
-let aim=null, hist=[], faceSeen=0, closedSince=null, firedThisClose=false;
+let aim=null, hist=[], vHist=[], faceSeen=0, closedSince=null, firedThisClose=false;
 const holdMs = () => CFG.fire==='hold' ? 300 : 140;
 
 function onFrame(f, now){
   if (!f.face){ closedSince=null; firedThisClose=false; if (now-faceSeen>800) aim=null; return }
   faceSeen=now;
   const bl=f.bl ?? f.blink, br=f.br ?? f.blink;
+  if (f.blink<.45 && Math.max(bl,br)<.45){ vHist.push([now,f.v]); while (vHist.length && vHist[0][0]<now-1500) vHist.shift() }
   const closed = CFG.fire==='hold' ? (bl>.5 && br>.5) : ((bl>.55 && br<.3) || (br>.55 && bl<.3));
   const open = bl<.35 && br<.35;
   if (closed){
@@ -447,6 +448,11 @@ function fire(pt){
   best.state='down'; best.t=0; G.killed++; G.hits++;
   const g=enemyGeo(best);
   const fast = best.upAt!==undefined && G.time-best.upAt<600;
+  // 쓰면서 배우기: 맞힌 적을 보고 있었을 테니, 눈 감기 직전의 눈 특징을 그 위치로 배워요
+  if (!DEMO && model && !model.demo && closedSince!==null){
+    const v=meanV(vHist, closedSince-450, closedSince-100);
+    if (v){ const m=learnAt(v, g.cx/W, (g.top+g.eh*.3)/H); if (m) model=m }
+  }
   if (fast){ G.time=Math.max(0,G.time-500); popup([g.cx,g.top-10],'빠름! −0.5초','#7dff9a') } else popup([g.cx,g.top-10],'처치!','#ffd23a');
   hud();
 }

@@ -197,12 +197,35 @@ class Features(
                 doubleArrayOf(m[8].toDouble(), m[9].toDouble(), m[12] / 10.0, m[13] / 10.0, m[14] / 10.0)
             } else DoubleArray(5)
 
+            // 고개를 돌려도 덜 흔들리게: 눈동자 위치를 '얼굴 기준 축'으로 다시 재요 (웹 fit.js와 같은 계산)
+            fun p3(i: Int) = doubleArrayOf(l[i].x() * asp, l[i].y().toDouble(), l[i].z() * asp)
+            fun sub(a: DoubleArray, b: DoubleArray) = doubleArrayOf(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+            fun dot3(a: DoubleArray, b: DoubleArray) = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+            fun nrm(a: DoubleArray): DoubleArray {
+                val n = kotlin.math.sqrt(dot3(a, a)).let { if (it < 1e-9) 1e-9 else it }
+                return doubleArrayOf(a[0] / n, a[1] / n, a[2] / n)
+            }
+            val hx = nrm(sub(p3(263), p3(33)))
+            val dd = sub(p3(152), p3(10))
+            val kk = dot3(dd, hx)
+            val hy = nrm(doubleArrayOf(dd[0] - kk * hx[0], dd[1] - kk * hx[1], dd[2] - kk * hx[2]))
+            val hz = doubleArrayOf(hx[1] * hy[2] - hx[2] * hy[1], hx[2] * hy[0] - hx[0] * hy[2], hx[0] * hy[1] - hx[1] * hy[0])
+            fun he(ir: Int, a: Int, b: Int): DoubleArray {
+                val pa = p3(a); val pb = p3(b)
+                val w = kotlin.math.sqrt(dot3(sub(pb, pa), sub(pb, pa))).let { if (it < 1e-6) 1e-6 else it }
+                val r = sub(p3(ir), doubleArrayOf((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2, (pa[2] + pb[2]) / 2))
+                return doubleArrayOf(dot3(r, hx) / w, dot3(r, hy) / w)
+            }
+            val hr = he(468, 33, 133)
+            val hl = he(473, 362, 263)
+
             val v = doubleArrayOf(
                 re.x, re.y, re.open, le.x, le.y, le.open,
                 b("eyeLookUpLeft"), b("eyeLookDownLeft"), b("eyeLookInLeft"), b("eyeLookOutLeft"),
                 b("eyeLookUpRight"), b("eyeLookDownRight"), b("eyeLookInRight"), b("eyeLookOutRight"),
                 head[0], head[1], head[2], head[3], head[4],
                 px(1), py(1), (re.w + le.w) / 2,
+                hr[0], hr[1], hl[0], hl[1], hz[0], hz[1],
             ).map { fin(it) }.toDoubleArray()
 
             // 고개 좌우 각도(대략, 도) — 웹 버전과 같은 계산

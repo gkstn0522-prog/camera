@@ -2,6 +2,8 @@
 // '너 어디 보냐?'(../gaze/)에서 한 보정을 그대로 불러와서 씁니다. 계산은 gaze/index.html과 같아요.
 import {FaceLandmarker, FilesetResolver} from '../gaze/lib/vision_bundle.mjs';
 import {Cam, IN_APP, chromeUrl} from '../gaze/cam.js';
+import {featuresFromResult, predict, learnImplicit, meanV} from '../gaze/fit.js';
+export {predict, meanV};
 export {IN_APP, chromeUrl};
 
 export const NATIVE = !!window.GazeNative; // 안드로이드 앱 안에서 열렸는지
@@ -36,29 +38,22 @@ export function loadModel(){
   }catch(e){ return null }
 }
 
-/* ---------- 예측 (gaze/index.html과 같은 계산) ---------- */
-const dot = (w,z) => w.reduce((a,wi,i)=>a+wi*z[i],0);
-function expand(v){ const ex=(v[0]+v[3])/2, ey=(v[1]+v[4])/2; return [...v, ex*ex, ey*ey, ex*ey] }
-function rawPred(m,v){ const z=[1,...v.map((x,i)=>Math.max(-5,Math.min(5,(x-m.mu[i])/m.sd[i])))]; return [dot(m.wx,z), dot(m.wy,z)] }
-const DROP = new Set([18,21]);
-function faceDist(v){ const tz=Math.abs(v[18]*10); return tz>5 ? tz : 2.1/Math.max(v[21],1e-3) }
-function feat(v){ const ex=(v[0]+v[3])/2, ey=(v[1]+v[4])/2; return [...v.filter((_,i)=>!DROP.has(i)), ex*ex, ey*ey, ex*ey] }
-const distK = (m,v) => Math.max(.6, Math.min(1.6, faceDist(v)/m.d0));
-function applyCorr(m,p){
-  if (!m.corr || !m.corr.length) return p;
-  let sw=0,cx=0,cy=0;
-  for (const [px,py,rx,ry] of m.corr){ const w=1/((p[0]-px)**2+(p[1]-py)**2+0.01); sw+=w; cx+=w*rx; cy+=w*ry }
-  return [p[0]+cx/sw, p[1]+cy/sw];
-}
-/** 화면 비율 좌표(0~1)로 돌려줘요 */
-export function predict(model, v){
-  const b = model.bias || [0,0];
-  if (model.v2){
-    const p = applyCorr(model, rawPred(model, feat(v))), k = distK(model, v);
-    return [.5+(p[0]-.5)*k+b[0], .5+(p[1]-.5)*k+b[1]];
-  }
-  const p = applyCorr(model, rawPred(model, model.quad ? expand(v) : v));
-  return [p[0]+b[0], p[1]+b[1]];
+/* ---------- 쓰면서 배우기 ----------
+   게임에서 적을 맞힌 순간처럼 '거기를 보고 있었을' 때의 눈 특징을 배워요.
+   바뀐 모델이 있으면 돌려줘요(몇 번 모일 때마다). */
+export function learnAt(v, tx, ty){
+  try{
+    const P = JSON.parse(localStorage.getItem(PROF_KEY) || 'null');
+    const p = P?.list?.find(x => x.id === P.active); if (!p) return null;
+    const m = learnImplicit(p, v, tx, ty, innerWidth/innerHeight);
+    if (m) p.model = Object.assign({}, m, {w:p.model.w||innerWidth, h:p.model.h||innerHeight});
+    localStorage.setItem(PROF_KEY, JSON.stringify(P));
+    if (!m) return null;
+    const js = JSON.stringify(p.model);
+    localStorage.setItem(MODEL_KEY, js);
+    if (NATIVE) try{ GazeNative.saveModel(js) }catch(e){}
+    return p.model;
+  }catch(e){ return null }
 }
 
 export class OneEuro{
@@ -80,29 +75,7 @@ video.playsInline = true; video.muted = true; video.autoplay = true;
 video.setAttribute('playsinline','');
 Object.assign(video.style, {position:'fixed', left:'0', top:'0', width:'2px', height:'2px', opacity:'0', pointerEvents:'none'});
 
-function extract(r){
-  if (!r.faceLandmarks || !r.faceLandmarks.length) return {face:false};
-  const L = r.faceLandmarks[0], asp = video.videoWidth / video.videoHeight || 4/3;
-  const P = i => [L[i].x*asp, L[i].y];
-  function eye(ir,a,b,t,d){
-    const A=P(a),B=P(b),I=P(ir),T=P(t),D=P(d);
-    const ux=B[0]-A[0], uy=B[1]-A[1], w=Math.hypot(ux,uy)||1e-6, nx=-uy/w, ny=ux/w;
-    const rx=I[0]-(A[0]+B[0])/2, ry=I[1]-(A[1]+B[1])/2;
-    return {x:(rx*ux+ry*uy)/(w*w), y:(rx*nx+ry*ny)/w, open:Math.hypot(T[0]-D[0],T[1]-D[1])/w, w};
-  }
-  const R = eye(468,33,133,159,145), Lf = eye(473,362,263,386,374);
-  const bs = {};
-  if (r.faceBlendshapes?.[0]) for (const c of r.faceBlendshapes[0].categories) bs[c.categoryName] = c.score;
-  const m = r.facialTransformationMatrixes?.[0]?.data;
-  const head = m ? [m[8], m[9], m[12]/10, m[13]/10, m[14]/10] : [0,0,0,0,0];
-  const nose = P(1);
-  const v = [R.x, R.y, R.open, Lf.x, Lf.y, Lf.open,
-    bs.eyeLookUpLeft||0, bs.eyeLookDownLeft||0, bs.eyeLookInLeft||0, bs.eyeLookOutLeft||0,
-    bs.eyeLookUpRight||0, bs.eyeLookDownRight||0, bs.eyeLookInRight||0, bs.eyeLookOutRight||0,
-    ...head, nose[0], nose[1], (R.w+Lf.w)/2];
-  const bl = bs.eyeBlinkLeft||0, br = bs.eyeBlinkRight||0;
-  return {face:true, v, bl, br, blink:(bl+br)/2};
-}
+function extract(r){ return featuresFromResult(r, video.videoWidth / video.videoHeight || 4/3) }
 
 /**
  * 카메라를 켜고, 프레임마다 onFrame({face, v, bl, br, blink}, now)를 불러요.

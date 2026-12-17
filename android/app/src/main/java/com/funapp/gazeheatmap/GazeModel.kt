@@ -18,6 +18,7 @@ class GazeModel(
     private val v2: Boolean = false,
     private val d0: Double = 0.0,
     private val yaw0: Double? = null,
+    private val nv: Int = 22,
 ) {
     /** 보정할 때보다 고개가 몇 도 돌아갔는지 (+면 왼쪽). 옛 보정이면 null */
     fun yawDiff(yaw: Double): Double? = yaw0?.let { yaw - it }
@@ -32,7 +33,9 @@ class GazeModel(
     }
 
     /** 화면 너비·높이에 대한 비율(0~1)로 돌려줘요. */
-    fun predict(v0: DoubleArray): DoubleArray {
+    fun predict(vAll: DoubleArray): DoubleArray {
+        // 옛 보정은 특징 22개, 새 보정은 28개만 써요
+        val v0 = if (v2) vAll.copyOf(minOf(nv, vAll.size)) else vAll.copyOf(minOf(22, vAll.size))
         // 웹 버전과 같은 순서: 제곱 항 → 선형 → 점별 오차 보정 → 영점
         val v = if (v2) {
             val ex = (v0[0] + v0[3]) / 2
@@ -94,7 +97,8 @@ class GazeModel(
                     ?: doubleArrayOf(0.0, 0.0)
                 val m = GazeModel(arr("mu"), arr("sd"), arr("wx"), arr("wy"), o.optBoolean("quad", false), corr, bias,
                     o.optBoolean("v2", false), o.optDouble("d0", 0.0),
-                    if (o.has("yaw0") && !o.isNull("yaw0")) o.optDouble("yaw0") else null)
+                    if (o.has("yaw0") && !o.isNull("yaw0")) o.optDouble("yaw0") else null,
+                    o.optInt("nv", 22))
                 if (m.wx.size != m.mu.size + 1 || m.wy.size != m.mu.size + 1) null else m
             } catch (e: Exception) {
                 null
