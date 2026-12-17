@@ -391,7 +391,9 @@ function storeThumb(it){
   clearTimeout(reSave);reSave=setTimeout(saveLocal,300);
  });
 }
-function saveLocal(){
+/* 한 번에 여러 개를 고쳐도 저장은 한 번만 해요 (같은 작업이 끝나자마자 저장돼요) */
+let saveQ=false;function saveLocal(){if(saveQ)return;saveQ=true;queueMicrotask(()=>{saveQ=false;saveLocal0()})}
+function saveLocal0(){
  for(const it of S.items)if(typeof it.thumb==='string'&&it.thumb&&THUMB_OK.get(it.id)!==it.thumb&&THUMB_PEND.get(it.id)!==it.thumb)storeThumb(it);
  const out=Object.assign({},S,{items:S.items.map(it=>it.thumb&&THUMB_OK.get(it.id)===it.thumb?Object.assign({},it,{thumb:undefined}):it)});
  try{localStorage.setItem('aicam-v2',JSON.stringify(out));storageOK()}catch(e){storageWarn(e)}
@@ -401,9 +403,9 @@ const pad=n=>String(n).padStart(2,'0');
 const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const md=t=>{const d=new Date(t);return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+'일월화수목금토'[d.getDay()]+')'};
 const won=n=>Number(n||0).toLocaleString('ko-KR')+'원';
-function toast(t,undo){const e=$('#toast');e.textContent=t;toast.u=undo||null;
- if(undo){const b=document.createElement('button');b.type='button';b.className='undo';b.textContent='되돌리기';e.append(' ',b)}
- e.classList.toggle('act',!!undo);e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>{e.classList.remove('on','act');toast.u=null},undo?5000:2800)}
+function toast(t,undo,lab){const e=$('#toast');e.textContent=t;toast.u=undo||null;
+ if(undo){const b=document.createElement('button');b.type='button';b.className='undo';b.textContent=lab||'되돌리기';e.append(' ',b)}
+ e.classList.toggle('act',!!undo);e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>{e.classList.remove('on','act');toast.u=null},undo?(lab?9000:5000):2800)}
 $('#toast').onclick=e=>{if(!e.target.closest('.undo')||!toast.u)return;const f=toast.u;toast.u=null;$('#toast').classList.remove('on','act');f()};
 
 /* ---------- 원본 사진: 이 기기의 IndexedDB ---------- */
@@ -471,7 +473,10 @@ function removeItem(it){S.items=S.items.filter(i=>i!==it&&i.id!==it.id);saveLoca
    const mineIds=new Set(mine.map(i=>i.id));
    /* 처음 연결 전, 기기에 남은 예전 사본(캐시)만 왔을 때는 기록을 빼지 않고 더하기만 해요 */
    const keepRest=first&&snap.metadata.fromCache?S.items.filter(i=>!mineIds.has(i.id)&&!ids.has(i.id)):[];
+   const before=S.items.map(i=>i.id);
    S.items=mine.concat(cloud.filter(i=>!mineIds.has(i.id)),keepRest).sort((a,b)=>b.created-a.created);
+   /* 다른 기기에서 지운 기록의 사진도 이 기기에서 지워요 (처음 연결할 때는 건너뛰어요) */
+   if(!first&&!snap.metadata.fromCache){const now_=new Set(S.items.map(i=>i.id));for(const id of before)if(!now_.has(id)){delImg(id);delImg(id+'_o');delImg(id+'_t');THUMB_OK.delete(id);THUMB_PEND.delete(id)}}
    for(const it of S.items)if(migrateKeep(it))cloudSet(it);
    if(!snap.metadata.fromCache){clearTimeout(timer);cloudOK=true;setSync();
     if(first){first=false;setTimeout(()=>{for(const it of S.items)if(it._local)cloudSet(it);for(const id of [...S.tomb])cloudDel(id);tick();render()},0)}}
@@ -525,7 +530,7 @@ function okLoc(g){return g&&typeof g==='object'&&Number.isFinite(+g.lat)&&Number
 function cleanLoc(g){return okLoc(g)?{lat:Math.round(+g.lat*1e5)/1e5,lng:Math.round(+g.lng*1e5)/1e5}:null}
 /* AI·계정·백업에서 온 값의 모양을 맞춰서, 이상한 값 하나로 화면 전체가 멈추지 않게 해요 */
 const toNum=v=>{if(v==null)return null;if(typeof v==='number')return Number.isFinite(v)?v:null;const m=String(v).match(/-?\d[\d,]*(?:\.\d+)?/);if(!m)return null;const n=+m[0].replace(/,/g,'');return Number.isFinite(n)?n:null};
-const toDay=v=>{if(v==null||v==='')return null;const w=parseWhen(v);if(w)return w.y+'-'+pad(w.mo)+'-'+pad(w.d);const s2=String(v).trim().match(/^(\d{2})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})\.?$/);return s2?'20'+s2[1]+'-'+pad(+s2[2])+'-'+pad(+s2[3]):null};
+const toDay=v=>{if(v==null||v==='')return null;const w=parseWhen(v);if(w)return w.y+'-'+pad(w.mo)+'-'+pad(w.d);const s2=String(v).trim().match(/^(\d{2})[.\/-]\s*(\d{1,2})[.\/-]\s*(\d{1,2})\.?$/);return s2&&+s2[2]>=1&&+s2[2]<=12&&+s2[3]>=1&&+s2[3]<=31?'20'+s2[1]+'-'+pad(+s2[2])+'-'+pad(+s2[3]):null};
 /* 연도 없는 날짜(12/20, 12월 20일)는 다가오는 날짜로: 한 달 넘게 지난 날이면 내년으로 봐요 */
 const futDay=v=>{const a=toDay(v);if(a||v==null)return a;const m=String(v).match(/(?:^|[^\d])(\d{1,2})\s*(?:[./-]|월)\s*(\d{1,2})\s*일?(?!\d)/);if(!m||+m[1]<1||+m[1]>12||+m[2]<1||+m[2]>31)return null;const t=new Date(now());let y=t.getFullYear();if(new Date(y,+m[1]-1,+m[2])<t-30*DAY)y++;return y+'-'+pad(+m[1])+'-'+pad(+m[2])};
 const toStr=v=>v==null?null:typeof v==='string'?v:typeof v==='object'?null:String(v);
@@ -548,7 +553,7 @@ function normAI(v){if(!v||typeof v!=='object')return {};for(const k of Object.ke
 const SKIP_S=new Set(['meets','lat','lng','loc','confidence','days','retouch','retouched','scan','scanned','kcal','carb','protein','fat']);
 function sText(d){const o=[];const w=(v,k)=>{if(v==null||SKIP_S.has(k))return;if(typeof v==='string')o.push(v);else if(typeof v==='number'){if(k==='total'||k==='price')o.push(String(v),v.toLocaleString())}else if(Array.isArray(v))v.forEach(x=>w(x,k));else if(typeof v==='object')for(const kk in v)w(v[kk],kk)};w(d,'');return o.join(' ')}
 function fixCfg(c){if(!c||typeof c!=='object')c={};const g=Math.round(+c.goal);c.goal=Number.isFinite(g)&&g>0?Math.min(10000,g):2000;if(![1,3,7,30].includes(+c.tempDays))c.tempDays=7;else c.tempDays=+c.tempDays;return c}
-function fixItem(i){if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i){i.data=normData(i.cat,i.data);if(!Number.isFinite(+i.created)||!i.created)i.created=Date.now();else i.created=+i.created;if(i.status!=='active'&&i.status!=='trash')i.status='active';if(i.status==='trash'&&!Number.isFinite(+i.trashed))i.trashed=Date.now();if(typeof i.label!=='string')i.label=String(i.label??CAT[i.cat].name);if(typeof i.thumb!=='string')i.thumb=''}if(i&&'loc' in i){const g=cleanLoc(i.loc);if(g)i.loc=g;else delete i.loc}return i}
+function fixItem(i){if(i&&i._cat&&CAT[i._cat]&&i.cat==='memory'){i.cat=i._cat;delete i._cat}if(i&&!CAT[i.cat]){i._cat=i._cat||i.cat;i.cat='memory'}if(i){i.data=normData(i.cat,i.data);if(!Number.isFinite(+i.created)||!i.created)i.created=Date.now();else i.created=+i.created;if(i.status!=='active'&&i.status!=='trash')i.status='active';if(i.status==='trash'&&!Number.isFinite(+i.trashed))i.trashed=Date.now();if(typeof i.label!=='string')i.label=String(i.label??CAT[i.cat].name);if(typeof i.thumb!=='string')i.thumb=''}if(i&&'loc' in i){const g=cleanLoc(i.loc);if(g)i.loc=g;else delete i.loc}return i}
 /* 찍는 순간 현재 위치 (설정에서 켰을 때만) */
 function hereNow(){return new Promise(r=>{if(!CFG().autoLoc||CFG().noGps||!navigator.geolocation)return r(null);
  try{navigator.geolocation.getCurrentPosition(p=>r(p.coords.accuracy>2000?null:cleanLoc({lat:p.coords.latitude,lng:p.coords.longitude})),()=>r(null),{enableHighAccuracy:true,timeout:15000,maximumAge:120000})}catch(e){r(null)}})}
@@ -1164,7 +1169,7 @@ $('#autoRead').onchange=e=>{CFG().autoRead=e.target.checked;saveCfg()};
 const RT_KEYS=[['brightness','밝기',-50,50],['contrast','대비',-50,50],['warmth','따뜻함',-50,50],['saturation','채도',-50,50],['smooth','피부 보정',0,100],['eyes','눈 또렷하게',0,100,1],['teeth','치아 미백',0,100,1],['bg','배경 흐림',0,100,2],['slim','얼굴 갸름하게',0,100,1],['eyeBig','눈 크게',0,100,1]];
 const RT_AI=['brightness','contrast','warmth','saturation','smooth','eyes','teeth'];
 let rtState=null;
-async function loadImgEl(blob){const u=URL.createObjectURL(blob);const im=new Image();await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=u});return {im,u}}
+async function loadImgEl(blob){const u=URL.createObjectURL(blob);const im=new Image();try{await new Promise((r,j)=>{im.onload=r;im.onerror=j;im.src=u})}catch(e){URL.revokeObjectURL(u);throw e}return {im,u}}
 function toCanvas(im,max){const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*k));c.height=Math.max(1,Math.round(im.naturalHeight*k));c.getContext('2d',{willReadFrequently:true}).drawImage(im,0,0,c.width,c.height);return c}
 
 /* 얼굴 찾기: 구글 MediaPipe 얼굴 점 478개 모델을 폰 안에서 돌려요(사진은 밖으로 안 나가요).
@@ -1578,6 +1583,8 @@ function splitCalc(){
  items.forEach((x,k)=>{const p=+x.price||0;if(assign[k]<0||assign[k]>=n)for(let j=0;j<n;j++)sh[j]+=p/n;else sh[assign[k]]+=p});
  const diff=items.length?total-sum:total,base=sh.slice(),bs=base.reduce((a,v)=>a+Math.max(0,v),0);
  for(let j=0;j<n;j++)sh[j]+=diff<0&&bs>0?diff*Math.max(0,base[j])/bs:diff/n;
+ /* 할인 줄을 한 사람에게 몰아서 그 사람 몫이 0원 아래로 내려가면, 넘친 할인은 다른 사람들에게 나눠요 */
+ for(let g=0;g<n;g++){const neg=sh.reduce((a,v)=>a+Math.min(0,v),0);if(neg>-.5)break;const pos=sh.reduce((a,v)=>a+Math.max(0,v),0);if(pos<=0)break;for(let j=0;j<n;j++)sh[j]=sh[j]<0?0:sh[j]+neg*sh[j]/pos}
  return {items,total,diff:items.length?diff:0,r:sh.map(v=>Math.max(0,Math.ceil(Math.round(v)/10)*10))};
 }
 function drawSplit(){
@@ -1673,6 +1680,7 @@ async function openCoachMulti(files){
  if(coSt!==s)return;s.busy=false;coDraw();
 }
 async function coToRetouch(file,it,tone){
+ if(coSt){if(coSt.going)return;coSt.going=true}
  if(!it){let th;try{th=await shrink(file,200,true,.7)}catch(e){toast('사진을 열지 못했어요');return}it=makeItem('memory',{category:'memory',label:'프로필 사진',people:true},th,file);render();await new Promise(r=>setTimeout(r,300))}
  coSt=null;openRetouch(it,tone&&Object.keys(tone).length?tone:null);
 }
@@ -1689,7 +1697,7 @@ function clSharp(g,w,h){
  for(let ty=0;ty<4;ty++)for(let tx=0;tx<4;tx++){let s=0,s2=0,n=0,l=0;
   for(let y=Math.max(1,ty*th);y<Math.min(h-1,(ty+1)*th);y++)for(let x=Math.max(1,tx*tw);x<Math.min(w-1,(tx+1)*tw);x++){const i=y*w+x,v=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=v;s2+=v*v;l+=g[i];n++}
   if(n){const m=l/n;T.push((s2/n-(s/n)**2)/Math.max(.15,(m/128)**2))}}
- T.sort((a,b)=>b-a);return T.length>1?(T[0]+T[1])/2:(T[0]||0);
+ if(!T.length)return 1e3;T.sort((a,b)=>b-a);return T.length>1?(T[0]+T[1])/2:T[0];
 }
 function clHash(c){const s=document.createElement('canvas');s.width=9;s.height=8;const x=s.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.drawImage(c,0,0,9,8);const d=x.getImageData(0,0,9,8).data,b=[];
  for(let y=0;y<8;y++)for(let i=0;i<8;i++){const p=(y*9+i)*4,q=p+4;b.push((d[p]+d[p+1]+d[p+2])>(d[q]+d[q+1]+d[q+2])?1:0)}return b}
@@ -1706,7 +1714,7 @@ const CL_BLUR=45;
 function clGroup(rs){
  const used=new Set(),G=[];
  for(let i=0;i<rs.length;i++){if(used.has(i))continue;const g=[i];
-  for(let j=i+1;j<rs.length;j++){if(used.has(j))continue;const near=!rs[i].t||!rs[j].t||Math.abs(rs[i].t-rs[j].t)<30*60e3;if(near&&g.some(k=>clDist(rs[k].hash,rs[j].hash)<=10)){g.push(j);used.add(j)}}
+  for(let grew=true;grew;){grew=false;for(let j=i+1;j<rs.length;j++){if(used.has(j)||g.includes(j))continue;if(g.some(k=>(!rs[k].t||!rs[j].t||Math.abs(rs[k].t-rs[j].t)<30*60e3)&&clDist(rs[k].hash,rs[j].hash)<=10)){g.push(j);used.add(j);grew=true}}}
   if(g.length>1){used.add(i);G.push(g)}}
  return G;
 }
@@ -1723,24 +1731,25 @@ async function cleanScan(files){
   const groups=clGroup(rs),mark=new Map();
   for(const g of groups){const keep=g.reduce((a,b)=>rs[b].sharp>rs[a].sharp?b:a,g[0]);for(const k of g)if(k!==keep)mark.set(k,'비슷한 사진');rs[keep].keep=true}
   rs.forEach((r,k)=>{if(mark.has(k)||r.keep)return;if(r.shot)mark.set(k,'스크린샷');else if(r.sharp<CL_BLUR)mark.set(k,'흔들림');else if(r.lum<30)mark.set(k,'너무 어두움');else if(r.lum>238)mark.set(k,'너무 밝음')});
-  clSt={rs,groups,mark,sel:new Set(mark.keys()),bad,stopped:batchStop};
-  drawClean();
+  const res={rs,groups,mark,sel:new Set(mark.keys()),bad,stopped:batchStop};
+  if($('#modal').classList.contains('on')){toast('갤러리 대청소가 끝났어요',()=>{closeModal();clSt=res;drawClean()},'결과 보기')}else{clSt=res;drawClean()}
  }finally{batching=false}
 }
-$('#modal').addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-clk]');if(!c||!clSt)return;const k=+c.dataset.clk;if(c.checked)clSt.sel.add(k);else clSt.sel.delete(k);const st=$('#mbox').scrollTop;drawClean();$('#mbox').scrollTop=st;const n=$('#mbox [data-clk="'+k+'"]');if(n)n.focus({preventScroll:true})});
+$('#modal').addEventListener('change',e=>{const c=e.target.closest&&e.target.closest('[data-clk]');if(!c||!clSt)return;const k=+c.dataset.clk;if(c.checked)clSt.sel.add(k);else clSt.sel.delete(k);const sm=$('#clSum');if(sm)sm.innerHTML=clSumT(clSt);const cp=$('[data-clcopy]');if(cp)cp.hidden=!clSt.sel.size});
+function clSumT(s){const n=s.sel.size,mb=[...s.sel].reduce((a,k)=>a+s.rs[k].size,0)/1048576;return `${s.rs.length}장 중 <b>지워도 될 사진 ${n}장</b>${mb>=.1?` (약 ${mb.toFixed(mb<10?1:0)}MB)`:''}을 골랐어요.${s.stopped?' (중간에 멈췄어요)':''}${s.bad?` ${s.bad}장은 열 수 없었어요.`:''}`}
 function drawClean(){
  const s=clSt;if(!s)return;const {rs,groups,mark,sel}=s;
  const fig=k=>{const r=rs[k],why=mark.get(k);return `<figure class="${why?'':'keep'}"><label><img src="${esc(r.th)}" alt=""><span class="cltag">${why?esc(why):'남기기 추천'}</span>${why?`<input type="checkbox" data-clk="${k}" ${sel.has(k)?'checked':''} aria-label="${esc(r.name||'사진')} 지울 목록에 넣기">`:''}</label><figcaption>${esc(clip(r.name||'',22))}${r.t?`<br>${esc(new Date(r.t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}`:''}</figcaption></figure>`};
  const by=w=>[...mark.entries()].filter(([,v])=>v===w).map(([k])=>k);
- const n=sel.size,mb=[...sel].reduce((a,k)=>a+rs[k].size,0)/1048576;
+ const n=sel.size;
  const sec=(t,ks,sub)=>ks.length?`<h4>${t} <span class="num">${ks.length}장</span></h4>${sub?`<p class="note">${sub}</p>`:''}<div class="clgrid">${ks.map(fig).join('')}</div>`:'';
  openModal(`<div class="cl"><h3>갤러리 대청소</h3>
- <p>${rs.length}장 중 <b>지워도 될 사진 ${n}장</b>${mb>=.1?` (약 ${mb.toFixed(mb<10?1:0)}MB)`:''}을 찾았어요.${s.stopped?' (중간에 멈췄어요)':''}${s.bad?` ${s.bad}장은 열 수 없었어요.`:''}</p>
+ <p id="clSum">${clSumT(s)}</p>
  ${groups.length?`<h4>비슷한 사진 <span class="num">${groups.length}묶음</span></h4><p class="note">묶음마다 가장 선명한 1장만 남기길 추천해요</p>${groups.map(g=>`<div class="clgrid grp">${g.map(fig).join('')}</div>`).join('')}`:''}
  ${sec('흔들린 사진',by('흔들림'),'초점이 안 맞았거나 흔들렸어요')}${sec('너무 어둡거나 밝은 사진',[...by('너무 어두움'),...by('너무 밝음')])}${sec('스크린샷',by('스크린샷'),'필요한 내용은 앱에 담고 지우세요')}
  ${!mark.size?'<p>지울 만한 사진이 없어요. 깔끔하네요!</p>':''}
  <p class="note">이 앱은 갤러리 사진을 직접 지울 수 없어요. 갤러리 앱에서 같은 날짜·시간의 사진을 골라 지워 주세요. 파일 이름 목록을 복사해서 찾을 때 써도 돼요.</p>
- <div class="btns wrap"><button type="button" data-close>닫기</button>${n?'<button type="button" data-clcopy>파일 이름 복사</button>':''}</div></div>`);
+ <div class="btns wrap"><button type="button" data-close>닫기</button><button type="button" data-clcopy ${n?'':'hidden'}>파일 이름 복사</button></div></div>`);
 }
 
 /* ---------- 이번 주 리포트 ---------- */
@@ -2038,7 +2047,7 @@ $('#modal').onclick=e=>{
  if(!e.target.closest('[data-save]')||!editing)return;
  const it=editing,cat=$('#f_cat').value,d=cat===it.cat?Object.assign({},it.data):{};
  for(const el of document.querySelectorAll('#f_fields [data-f]')){const v=el.value.trim();d[el.dataset.f]=el.dataset.t==='items'?v.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?)[\s,]*(-?[\d,]+)\s*원?$/);return m&&m[1]?{name:m[1].trim(),price:+m[2].replace(/,/g,'')||0}:{name:x,price:0}}):el.dataset.t==='number'?(v===''?null:Math.max(0,Math.round(+v||0))):(v||null)}
- it.label=$('#f_label').value.trim()||CAT[cat].name;it.cat=cat;it.data=d;
+ it.label=$('#f_label').value.trim()||CAT[cat].name;it.cat=cat;it.data=d;delete it._cat;
  if(cat==='place'&&d.name&&(it._new||it.label==='저장한 장소'||it.label===CAT.place.name))it.label=String(d.name).slice(0,40);
  const wasNew=!!it._new;delete it._new;if(it._file)putImg(it.id,it._file);delete it._file;
  if(cat==='receipt'&&!d.date)d.date=ymd(it.created);
@@ -2150,6 +2159,10 @@ document.addEventListener('keydown',e=>{if(!$('#viewer').classList.contains('on'
 document.addEventListener('keydown',e=>{const tg=e.target,typing=tg&&(tg.tagName==='INPUT'||tg.tagName==='TEXTAREA'||tg.isContentEditable);
  if(e.key==='/'&&!typing&&!document.querySelector('#viewer.on,#modal.on,#sheet.on')){e.preventDefault();$('#q').focus();return}
  if(e.key==='Escape'&&tg&&tg.id==='q'){e.stopImmediatePropagation();if(tg.value){tg.value='';Q='';$('#panel').innerHTML=panel()}else tg.blur();return}});
+/* 창이 열려 있으면 Tab 키 초점이 창 안에서만 돌게 해요 */
+document.addEventListener('keydown',e=>{if(e.key!=='Tab'||!$('#modal').classList.contains('on'))return;
+ const f=[...$('#mbox').querySelectorAll('button,a[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')].filter(x=>!x.disabled&&!x.hidden&&x.offsetParent!==null);if(!f.length)return;
+ const a=document.activeElement,i=f.indexOf(a);if(e.shiftKey?(i<=0):(i===f.length-1||i<0&&!$('#mbox').contains(a))){e.preventDefault();(e.shiftKey?f[f.length-1]:f[0]).focus()}});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.isComposing)return;
  if($('#modal').classList.contains('on')&&e.target&&e.target.closest&&e.target.closest('#mbox')&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){e.target.blur();return}
  if($('#viewer').classList.contains('on')){$('#vClose').click();return}
@@ -2195,7 +2208,7 @@ $('#bkIn').onchange=async e=>{
  let b;try{b=JSON.parse(await f.text())}catch(x){toast('백업 파일을 읽지 못했어요');return}
  if(!b||b.app!=='allinone-ai-camera'||!Array.isArray(b.items)){toast('이 앱의 백업 파일이 아니에요');return}
  const have=new Set(S.items.map(i=>i.id));let n=0;
- for(const it of b.items){if(!it||typeof it.id!=='string'||!/^[\w-]{1,64}$/.test(it.id)||!CAT[it.cat]||have.has(it.id))continue;if(typeof it.thumb!=='string'||!/^data:image\//.test(it.thumb))delete it.thumb;if(!it.data||typeof it.data!=='object')it.data={};fixItem(it);it.label=String(it.label||CAT[it.cat].name).slice(0,40);tombDone(it.id);persist(it);n++}
+ for(const it of b.items){if(!it||typeof it.id!=='string'||!/^[\w-]{1,64}$/.test(it.id)||typeof it.cat!=='string'||have.has(it.id))continue;have.add(it.id);if(typeof it.thumb!=='string'||!/^data:image\//.test(it.thumb))delete it.thumb;if(!it.data||typeof it.data!=='object')it.data={};fixItem(it);it.label=String(it.label||CAT[it.cat].name).slice(0,40);tombDone(it.id);persist(it);n++}
  if(b.cfg&&typeof b.cfg==='object'){const c=b.cfg,C=CFG();if(Number.isFinite(+c.goal)&&+c.goal>0)C.goal=Math.min(10000,Math.round(+c.goal));if([1,3,7,30].includes(+c.tempDays))C.tempDays=+c.tempDays;for(const k of ['autoRead','noGps'])if(k in c)C[k]=!!c[k];CFG().privacyOK=true;saveCfg();seg();drawSettings()}
  tick();render();toast(n?`기록 ${n}개를 복원했어요`:'새로 복원할 기록이 없어요 (이미 있는 기록은 건너뛰어요)');
 };
@@ -2216,13 +2229,14 @@ $('#reset').onclick=e=>{
 /* ---------- 카메라 먼저: 열면 카메라 화면, 뒤로가기는 지금 화면으로 ---------- */
 let c1Stream=null,c1Pushed=false;
 const c1Open=()=>!$('#cam1').hidden;
+let c1Pend=false;
 async function c1Live(){
- if(c1Stream||!c1Open()||document.hidden)return;
+ if(c1Stream||c1Pend||!c1Open()||document.hidden)return;c1Pend=true;
  try{if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return;const pol=document.permissionsPolicy||document.featurePolicy;if(pol&&pol.allowsFeature&&!pol.allowsFeature('camera'))return;
   const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1440}},audio:false});
   if(!c1Open()||document.hidden){st.getTracks().forEach(t=>t.stop());return}
   c1Stream=st;const v=$('#c1v');v.srcObject=st;v.hidden=false;await v.play().catch(()=>{});$('#cam1').classList.add('live');
- }catch(e){c1Stop()}
+ }catch(e){c1Stop()}finally{c1Pend=false}
 }
 function c1Stop(){if(c1Stream){c1Stream.getTracks().forEach(t=>t.stop());c1Stream=null}const v=$('#c1v');v.srcObject=null;v.hidden=true;$('#cam1').classList.remove('live')}
 function openCam1(){
